@@ -1,11 +1,12 @@
 // Service worker: l'app si apre anche offline e il modello di scontorno
 // si scarica una volta sola.
-const VERSION = 'v1.2.0';
+const VERSION = 'v2.0.0';
 const APP_CACHE = `guardaroba-app-${VERSION}`;
 const CDN_CACHE = 'guardaroba-cdn-v1';
 const APP_FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/taxonomy.js', 'js/image.js', 'js/bg.js', 'js/ai.js', 'js/backup.js',
+  'js/ui.js', 'js/outfit.js', 'js/inspo.js',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
 ];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'staticimgly.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -30,8 +31,14 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+
+  // Foto condivise da altre app (Android: Condividi → Guardaroba).
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/share-target')) {
+    e.respondWith(receiveShare(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
 
   // Librerie, font e modello: prima la cache (non cambiano mai a parità di versione).
   if (CDN_HOSTS.includes(url.hostname)) {
@@ -69,4 +76,54 @@ function isolate(res) {
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+// ---------- Condivisione da altre app ----------
+// Stessa struttura del database di js/db.js: tenerle allineate.
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open('guardaroba', 2);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('items')) {
+        const s = db.createObjectStore('items', { keyPath: 'id' });
+        s.createIndex('createdAt', 'createdAt');
+      }
+      if (!db.objectStoreNames.contains('outfits')) db.createObjectStore('outfits', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('inspo')) db.createObjectStore('inspo', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+    };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function receiveShare(req) {
+  const back = shared => Response.redirect(new URL(`./?shared=${shared}#inspo`, self.registration.scope).href, 303);
+  try {
+    const form = await req.formData();
+    const files = form.getAll('images').filter(f => f && typeof f !== 'string' && f.size);
+    if (!files.length) return back('link');
+    const recs = [];
+    const base = Date.now();
+    for (let i = 0; i < files.length; i++) {
+      recs.push({
+        id: (self.crypto.randomUUID && self.crypto.randomUUID()) || base.toString(36) + Math.random().toString(36).slice(2),
+        createdAt: base + i,
+        photo: { buf: await files[i].arrayBuffer(), type: files[i].type || 'image/jpeg' },
+        pending: true,
+        raw: true,
+      });
+    }
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('inspo', 'readwrite');
+      for (const r of recs) t.objectStore('inspo').put(r);
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+    return back('images');
+  } catch (err) {
+    return back('error');
+  }
 }

@@ -22,7 +22,7 @@
 
 <!-- Barra superiore -->
 <header class="top">
-  <h1>Guardaroba</h1>
+  <h1 id="title">Guardaroba</h1>
   <span id="count" class="count"></span>
   <button id="btn-settings" class="icon-btn" aria-label="Impostazioni">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
@@ -31,6 +31,9 @@
 
 <!-- Avviso installazione -->
 <div id="install-banner" class="banner" hidden></div>
+
+<!-- ===== Armadio ===== -->
+<div id="view-closet" class="view">
 
 <!-- Filtri -->
 <nav class="filters">
@@ -54,6 +57,52 @@
   <p>Fotografa un capo alla volta su uno sfondo semplice, oppure scegli più foto dalla galleria.</p>
 </section>
 <p id="no-results" class="empty-small" hidden>Nessun capo con questi filtri.</p>
+</div>
+
+<!-- ===== Outfit ===== -->
+<div id="view-outfit" class="view" hidden>
+  <section class="pane">
+    <h2 class="pane-title">Cosa mi metto?</h2>
+    <p class="label">Occasione</p>
+    <div class="opts" id="o-occasion"></div>
+    <p class="label">Stagione</p>
+    <div class="opts" id="o-season"></div>
+    <p class="label">Tono</p>
+    <div class="opts" id="o-tone"></div>
+    <label class="label" for="o-extra">Vuoi aggiungere qualcosa?</label>
+    <input id="o-extra" class="text-in" maxlength="200" placeholder="es. voglio usare la camicia a quadri, fa freddo">
+    <button id="o-go" class="big-btn accent" type="button">Crea 3 outfit</button>
+    <p id="o-status" class="status"></p>
+    <div id="o-results" class="outfits"></div>
+    <p id="o-missing" class="tip" hidden></p>
+  </section>
+  <section class="pane">
+    <h2 class="pane-title small">Outfit salvati</h2>
+    <p id="o-saved-empty" class="hint">Tocca il cuore su un outfit per salvarlo qui.</p>
+    <div id="o-saved" class="outfits"></div>
+  </section>
+</div>
+
+<!-- ===== Ispirazione ===== -->
+<div id="view-inspo" class="view" hidden>
+  <section class="pane">
+    <div class="profile">
+      <h2 class="pane-title">Il tuo stile</h2>
+      <p id="p-summary">Aggiungi qualche foto di look che ti piacciono: l'AI capirà il tuo stile e lo userà per gli outfit.</p>
+      <div class="opts" id="p-tags"></div>
+      <ul id="p-tips" class="tips"></ul>
+      <label class="label" for="p-notes">Le tue note sul tuo stile</label>
+      <textarea id="p-notes" class="text-in" rows="2" maxlength="400" placeholder="es. amo i colori neutri, niente tacchi alti, preferisco il comodo"></textarea>
+      <button id="p-update" class="pill" type="button">Aggiorna il profilo con l'AI</button>
+      <p id="p-status" class="status"></p>
+    </div>
+  </section>
+  <section class="pane">
+    <h2 class="pane-title small">Ispirazioni</h2>
+    <p id="i-hint" class="hint">Fai uno screenshot dei look che ti piacciono su Pinterest o Instagram e aggiungilo con il tasto +.</p>
+    <div id="i-grid" class="grid"></div>
+  </section>
+</div>
 
 <!-- Pulsante aggiungi -->
 <button id="btn-add" class="fab" aria-label="Aggiungi capi">
@@ -62,6 +111,23 @@
 <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="file-gallery" accept="image/*" multiple hidden>
 <input type="file" id="file-backup" accept="application/json,.json" hidden>
+<input type="file" id="file-inspo" accept="image/*" multiple hidden>
+
+<!-- Barra di navigazione -->
+<nav class="tabs" aria-label="Sezioni">
+  <button class="tab" data-view="closet" aria-current="page" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6a2 2 0 1 1 2 2v2L3 16.5c-.8.6-.4 1.5.5 1.5h17c.9 0 1.3-.9.5-1.5L12 10"/></svg>
+    <span>Armadio</span>
+  </button>
+  <button class="tab" data-view="outfit" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>
+    <span>Outfit</span>
+  </button>
+  <button class="tab" data-view="inspo" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+    <span>Ispirazione</span>
+  </button>
+</nav>
 
 <!-- Menu aggiungi -->
 <div id="add-sheet" class="sheet-wrap" hidden>
@@ -107,6 +173,25 @@
   </div>
 </div>
 
+<!-- Dettaglio ispirazione -->
+<div id="inspo-detail" class="sheet-wrap" hidden>
+  <div class="sheet full">
+    <div class="sheet-head">
+      <button class="icon-btn" data-close aria-label="Chiudi">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h2>Ispirazione</h2>
+      <span></span>
+    </div>
+    <div class="d-photo"><img id="id-img" alt=""></div>
+    <p id="id-desc"></p>
+    <div class="opts" id="id-tags"></div>
+    <p id="id-pieces" class="hint"></p>
+    <button id="id-retry" class="pill ghost" type="button">Rianalizza con l'AI</button>
+    <button id="id-delete" class="danger-btn" type="button">Elimina questa ispirazione</button>
+  </div>
+</div>
+
 <!-- Impostazioni -->
 <div id="settings" class="sheet-wrap" hidden>
   <div class="sheet full">
@@ -127,6 +212,10 @@
         <button id="s-key-show" class="link-btn">Mostra</button>
       </div>
       <p id="s-key-status" class="status"></p>
+      <p class="label">Quanto deve osare l'AI nel riconoscere i capi?</p>
+      <div id="s-level"></div>
+      <button id="s-reanalyze" class="pill ghost" type="button">Rianalizza i capi da rivedere</button>
+      <p id="s-reanalyze-status" class="status"></p>
     </section>
 
     <section class="block">
@@ -156,7 +245,7 @@
       <h3>Zona pericolosa</h3>
       <button id="s-wipe" class="danger-btn">Cancella tutto l'armadio</button>
     </section>
-    <p class="hint center">Guardaroba · fase 1 · v<span id="s-version"></span></p>
+    <p class="hint center">Guardaroba · v<span id="s-version"></span></p>
   </div>
 </div>
 
