@@ -170,3 +170,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .opts .chip, .profile .chip, #id-tags .chip { display: inline-flex; align-items: center; gap: 6px; }
 .dot { display: inline-block; }
 .top .icon-btn { margin-left: auto; }
+.src-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.src { display: flex; align-items: center; gap: 8px; background: var(--tile); border-radius: 14px; padding: 8px 6px 8px 14px; }
+.src-main { flex: 1; display: flex; flex-direction: column; }
+.src-main .hint { font-size: 13px; }
+.add-src .text-in { flex: 1; }
+.add-src .pill { flex: none; }

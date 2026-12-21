@@ -98,8 +98,24 @@
     </div>
   </section>
   <section class="pane">
+    <h2 class="pane-title small">Bacheche Pinterest</h2>
+    <div id="src-setup-box">
+      <p class="hint">Collega le tue bacheche pubbliche di Pinterest: le idee nuove arrivano da sole. Serve prima il "ponte" gratuito (5 minuti, una volta sola).</p>
+      <button id="src-setup" class="pill ghost" type="button">Imposta il ponte</button>
+    </div>
+    <div id="src-controls" hidden>
+      <div id="src-list" class="src-list"></div>
+      <div class="row add-src">
+        <input id="src-link" class="text-in" inputmode="url" autocomplete="off" placeholder="Link della bacheca (pin.it/… o pinterest.com/nome/bacheca)">
+        <button id="src-add" class="pill" type="button">Collega</button>
+      </div>
+      <button id="src-sync" class="link-btn" type="button">Cerca idee nuove ora</button>
+    </div>
+    <p id="src-status" class="status"></p>
+  </section>
+  <section class="pane">
     <h2 class="pane-title small">Ispirazioni</h2>
-    <p id="i-hint" class="hint">Fai uno screenshot dei look che ti piacciono su Pinterest o Instagram e aggiungilo con il tasto +.</p>
+    <p id="i-hint" class="hint">Qui arrivano le idee dalle bacheche collegate. Puoi anche aggiungere foto o screenshot con il tasto +.</p>
     <div id="i-grid" class="grid"></div>
   </section>
 </div>
@@ -187,6 +203,7 @@
     <p id="id-desc"></p>
     <div class="opts" id="id-tags"></div>
     <p id="id-pieces" class="hint"></p>
+    <p id="id-source" class="hint" hidden><span id="id-source-text"></span> · <a id="id-source-link" href="#" target="_blank" rel="noopener">apri il pin</a></p>
     <button id="id-retry" class="pill ghost" type="button">Rianalizza con l'AI</button>
     <button id="id-delete" class="danger-btn" type="button">Elimina questa ispirazione</button>
   </div>
@@ -228,6 +245,14 @@
         <button id="s-preload" class="pill ghost">Scarica il modello ora</button>
         <p id="s-preload-status" class="status"></p>
       </div>
+    </section>
+
+    <section class="block">
+      <h3>Ponte per Pinterest</h3>
+      <p>Un piccolo server gratuito su Cloudflare che legge le bacheche Pinterest per l'app. Basta crearlo una volta: chi usa l'app può inserire lo stesso indirizzo. <a href="https://github.com/MarioFumo/guardaroba/blob/main/ponte/LEGGIMI.md" target="_blank" rel="noopener">Istruzioni</a></p>
+      <label>Indirizzo del ponte<input id="s-bridge" inputmode="url" placeholder="https://guardaroba-ponte.nome.workers.dev" autocomplete="off" spellcheck="false"></label>
+      <button id="s-bridge-save" class="pill" type="button">Salva e verifica</button>
+      <p id="s-bridge-status" class="status"></p>
     </section>
 
     <section class="block">
