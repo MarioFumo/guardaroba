@@ -1,115 +1,20 @@
 import { db, newId, askPersist, storageInfo } from './db.js';
-import { CATEGORIES, COLORS, PATTERNS, SEASONS, STYLES, FORMALITY, label } from './taxonomy.js';
+import { CATEGORIES, COLORS, PATTERNS, SEASONS, STYLES, FORMALITY, AI_LEVELS, label } from './taxonomy.js';
 import { shrinkPhoto, cropToContent, forAI, cutoutFromPolygon } from './image.js';
 import { removeBg, preloadModel } from './bg.js';
 import { analyze, testKey, settings as aiSettings } from './ai.js';
 import { exportBackup, importBackup } from './backup.js';
+import { $, toast, el, ask, chip, stack, guards, openSheet } from './ui.js';
+import { initOutfits, showOutfits } from './outfit.js';
+import { initInspo, showInspo, pickInspo } from './inspo.js';
 
-const VERSION = '1.2.0';
-const $ = id => document.getElementById(id);
+const VERSION = '2.0.0';
 
 const state = {
   items: [],
   filter: { cat: null, color: null, season: null, review: false },
   urls: new Map(),           // id -> objectURL dell'immagine mostrata
 };
-
-/* ---------- Utilità interfaccia ---------- */
-
-let toastTimer;
-function toast(msg, ms = 3200) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
-}
-
-function el(tag, attrs = {}, children = []) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'text') e.textContent = v;
-    else if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children) if (c) e.append(c);
-  return e;
-}
-
-function swatch(hex) {
-  const d = el('span', { class: 'dot' });
-  d.style.background = hex;
-  return d;
-}
-
-// Dialog di conferma (alert/confirm non sono affidabili nelle app installate).
-function ask(title, text, yesLabel = 'Conferma', danger = true) {
-  return new Promise(resolve => {
-    const d = $('dialog');
-    $('dlg-title').textContent = title;
-    $('dlg-text').textContent = text;
-    const yes = $('dlg-yes'), no = $('dlg-no');
-    yes.textContent = yesLabel;
-    yes.className = danger ? 'pill danger' : 'pill';
-    const done = v => {
-      d.hidden = true;
-      yes.onclick = no.onclick = d.onclick = null;
-      resolve(v);
-    };
-    yes.onclick = () => done(true);
-    no.onclick = () => done(false);
-    d.onclick = e => { if (e.target === d) done(false); };
-    d.hidden = false;
-  });
-}
-
-/* ---------- Fogli e tasto "indietro" ---------- */
-
-const stack = [];
-let skipGuard = false;
-const guards = new Map(); // foglio -> funzione che può bloccare la chiusura
-
-function openSheet(sheet) {
-  sheet.hidden = false;
-  stack.push(sheet);
-  document.body.classList.add('locked');
-  history.pushState({ sheet: stack.length }, '');
-}
-
-function hideTop() {
-  const s = stack.pop();
-  if (s) s.hidden = true;
-  if (!stack.length) document.body.classList.remove('locked');
-}
-
-async function requestClose() {
-  const top = stack[stack.length - 1];
-  if (!top) return;
-  const guard = guards.get(top);
-  if (guard && !(await guard())) return;
-  skipGuard = true;
-  history.back();
-}
-
-window.addEventListener('popstate', async () => {
-  if (!$('dialog').hidden) { $('dlg-no').click(); }
-  const top = stack[stack.length - 1];
-  if (!top) return;
-  if (skipGuard) { skipGuard = false; hideTop(); return; }
-  const guard = guards.get(top);
-  if (guard && !(await guard())) {
-    history.pushState({ sheet: stack.length }, '');
-    return;
-  }
-  hideTop();
-});
-
-document.addEventListener('click', e => {
-  if (e.target.closest('[data-close]')) { e.preventDefault(); requestClose(); return; }
-  // Tocco sullo sfondo scuro di un foglio piccolo: chiude.
-  if (e.target.classList?.contains('sheet-wrap') && e.target.id !== 'dialog') requestClose();
-});
 
 /* ---------- Immagini ---------- */
 
@@ -143,11 +48,6 @@ function matches(item) {
   if (f.color && !(item.colors || []).includes(f.color)) return false;
   if (f.season && !(item.seasons || []).includes(f.season)) return false;
   return true;
-}
-
-function chip(text, pressed, onclick, dotHex) {
-  return el('button', { class: 'chip', 'aria-pressed': pressed ? 'true' : 'false', onclick, type: 'button' },
-    [dotHex ? swatch(dotHex) : null, document.createTextNode(text)]);
 }
 
 function renderFilters() {
@@ -213,7 +113,31 @@ function render() {
 async function reload() {
   state.items = (await db.all()).sort((a, b) => b.createdAt - a.createdAt);
   render();
+  if (view === 'outfit') showOutfits();
 }
+
+/* ---------- Schermate (Armadio, Outfit, Ispirazione) ---------- */
+
+let view = 'closet';
+const TITLES = { closet: 'Guardaroba', outfit: 'Outfit', inspo: 'Ispirazione' };
+
+function setView(v) {
+  view = v;
+  for (const name of Object.keys(TITLES)) $('view-' + name).hidden = name !== v;
+  for (const t of document.querySelectorAll('.tab')) {
+    if (t.dataset.view === v) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  }
+  $('title').textContent = TITLES[v];
+  $('count').hidden = v !== 'closet';
+  $('btn-add').hidden = v === 'outfit';
+  $('btn-add').setAttribute('aria-label', v === 'inspo' ? 'Aggiungi ispirazioni' : 'Aggiungi capi');
+  try { history.replaceState(history.state, '', v === 'closet' ? location.pathname : '#' + v); } catch { /* ignora */ }
+  window.scrollTo(0, 0);
+  if (v === 'outfit') showOutfits();
+  if (v === 'inspo') showInspo();
+}
+
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => setView(t.dataset.view));
 
 /* ---------- Aggiunta capi ---------- */
 
@@ -364,8 +288,8 @@ async function fullAIStep(item) {
   try {
     const r = await analyze(await forAI(item.photo, 1024), { segment: true });
     applyTags(next, r);
-    // Se l'AI dice che non è un capo, lo lasciamo da rivedere.
-    next.needsReview = !r.isClothing;
+    // Da rivedere se non è un capo o se l'AI non è abbastanza sicura (vedi impostazioni).
+    next.needsReview = !r.isClothing || r.confidence < aiSettings.reviewThreshold();
     let cutout = null;
     try { cutout = await cutoutFromPolygon(item.photo, r.box, r.mask); } catch (err) { console.warn(err); }
     if (!cutout) problems.bg++;
@@ -406,7 +330,7 @@ async function aiStep(item) {
     try {
       const r = await analyze(await forAI(next.cutout || next.photo));
       applyTags(next, r);
-      next.needsReview = !r.isClothing;
+      next.needsReview = !r.isClothing || r.confidence < aiSettings.reviewThreshold();
     } catch (err) {
       noteAIError(err);
     }
@@ -423,7 +347,7 @@ function resumePending() {
   runQueue();
 }
 
-$('btn-add').addEventListener('click', () => openSheet($('add-sheet')));
+$('btn-add').addEventListener('click', () => (view === 'inspo' ? pickInspo() : openSheet($('add-sheet'))));
 $('add-camera').addEventListener('click', () => $('file-camera').click());
 $('add-gallery').addEventListener('click', () => $('file-gallery').click());
 for (const id of ['file-camera', 'file-gallery']) {
@@ -566,6 +490,8 @@ $('btn-settings').addEventListener('click', () => {
   $('s-key-show').textContent = 'Mostra';
   setStatus('s-key-status', aiSettings.getKey() ? 'Chiave salvata.' : 'Nessuna chiave salvata.');
   showBgMode();
+  showLevel();
+  setStatus('s-reanalyze-status', '');
   refreshStorage();
   openSheet($('settings'));
 });
@@ -588,6 +514,39 @@ $('s-key-save').addEventListener('click', async () => {
   } catch (err) {
     setStatus('s-key-status', (err && err.message) || 'Verifica non riuscita.', 'err');
   }
+});
+
+function showLevel() {
+  const cur = aiSettings.getLevel();
+  $('s-level').replaceChildren(...AI_LEVELS.map(([k, name, desc]) => {
+    const input = el('input', { type: 'radio', name: 'ailevel', value: k });
+    input.checked = k === cur;
+    input.addEventListener('change', () => aiSettings.setLevel(k));
+    return el('label', { class: 'radio' }, [input, el('span', {}, [el('b', { text: name }), document.createTextNode(': ' + desc)])]);
+  }));
+  const n = toReanalyze().length;
+  $('s-reanalyze').textContent = n ? `Rianalizza i capi da rivedere (${n})` : 'Rianalizza i capi da rivedere';
+  $('s-reanalyze').disabled = !n;
+}
+
+// Capi "da rivedere" o rimasti in "Altro": l'AI ci riprova.
+function toReanalyze() {
+  return state.items.filter(i => !i.pending && (i.needsReview || i.category === 'altro'));
+}
+
+$('s-reanalyze').addEventListener('click', async () => {
+  if (!aiSettings.getKey()) { setStatus('s-reanalyze-status', 'Prima aggiungi la chiave Gemini qui sopra.', 'err'); return; }
+  const list = toReanalyze();
+  if (!list.length) return;
+  for (const it of list) {
+    await db.put({ ...it, pending: { bg: !it.cutout, ai: true }, updatedAt: Date.now() });
+    queue.push(it.id);
+    total++;
+  }
+  setStatus('s-reanalyze-status', `${list.length} cap${list.length === 1 ? 'o' : 'i'} in coda: li vedi aggiornarsi nell'armadio.`, 'ok');
+  await reload();
+  if (!running) runQueue();
+  showLevel();
 });
 
 function showBgMode() {
@@ -725,6 +684,20 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', tryIsolate, { once: true });
   }
 }
+
+initOutfits({ getItems: () => state.items.filter(i => !i.pending), urlFor, openDetail });
+initInspo().catch(err => console.error(err));
+
+// Da "Condividi" (Android) arrivano le foto; se arriva solo un link lo spieghiamo.
+const params = new URLSearchParams(location.search);
+if (params.get('shared') === 'link') {
+  setTimeout(() => toast('Da Pinterest o Instagram arriva solo il link: fai uno screenshot del look e condividi quello.', 7000), 600);
+}
+if (params.get('shared')) {
+  try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* ignora */ }
+}
+const startView = location.hash.replace('#', '');
+setView(TITLES[startView] ? startView : 'closet');
 
 emptyState();
 reload().then(() => { if (!willReload) resumePending(); }).catch(err => {
