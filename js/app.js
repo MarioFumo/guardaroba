@@ -1,11 +1,11 @@
 import { db, newId, askPersist, storageInfo } from './db.js';
 import { CATEGORIES, COLORS, PATTERNS, SEASONS, STYLES, FORMALITY, label } from './taxonomy.js';
-import { shrinkPhoto, cropToContent, forAI } from './image.js';
+import { shrinkPhoto, cropToContent, forAI, cutoutFromPolygon } from './image.js';
 import { removeBg, preloadModel } from './bg.js';
 import { analyze, testKey, settings as aiSettings } from './ai.js';
 import { exportBackup, importBackup } from './backup.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $ = id => document.getElementById(id);
 
 const state = {
@@ -219,7 +219,18 @@ async function reload() {
 
 // Ogni foto scelta viene salvata subito sul telefono come "in lavorazione":
 // se la pagina si ricarica o l'app si chiude, il lavoro riprende da dove era.
-// Lo scontorno di un capo avviene mentre l'AI analizza quello precedente.
+//
+// Due modi di togliere lo sfondo:
+// - "ai" (predefinito): una sola richiesta a Gemini dà contorno + scheda;
+//   il telefono non fa calcoli pesanti e si elaborano più capi insieme.
+// - "phone": scontorno sul telefono (bordi più precisi, più lento), mentre
+//   l'AI compila la scheda del capo precedente.
+
+const BG_MODE_STORE = 'guardaroba.bgMode';
+const AI_PARALLEL = 3;
+function bgMode() {
+  try { return localStorage.getItem(BG_MODE_STORE) === 'phone' ? 'phone' : 'ai'; } catch { return 'ai'; }
+}
 
 const queue = [];          // id dei capi da elaborare
 let running = false;
@@ -274,12 +285,33 @@ async function runQueue() {
   running = true;
   problems = { bg: 0, ai: 0, nokey: false, quota: false };
   let aiChain = Promise.resolve();
+  const active = new Set();
+
+  const finishOne = async () => {
+    done++;
+    await reload();
+    if (running) setQueueText(done < total ? `Fatti ${done} di ${total}…` : 'Quasi fatto…');
+  };
 
   while (queue.length) {
     const id = queue.shift();
     const n = done + 1;
     let item = await db.get(id);
     if (!item || !item.pending) { done++; continue; }
+
+    if (item.pending.bg && bgMode() === 'ai' && aiSettings.getKey()) {
+      // Modo AI: più capi insieme, ognuno con una sola richiesta.
+      while (active.size >= AI_PARALLEL) await Promise.race(active);
+      setQueueText(total > 1 ? `L'AI sta ritagliando e riconoscendo i capi… (${done} di ${total})` : "L'AI sta ritagliando e riconoscendo il capo…");
+      const job = (async () => {
+        try { await fullAIStep(item); } catch (err) { console.error(err); }
+        finally { active.delete(job); }
+        await finishOne();
+      })();
+      active.add(job);
+      continue;
+    }
+
     try {
       if (item.pending.bg) item = await backgroundStep(item, n);
     } catch (err) {
@@ -287,13 +319,10 @@ async function runQueue() {
     }
     // L'AI lavora in fila, ma in parallelo allo scontorno del capo successivo.
     const current = item;
-    aiChain = aiChain.then(() => aiStep(current)).catch(err => console.error(err)).then(async () => {
-      done++;
-      await reload();
-      if (running) setQueueText(queue.length || done < total ? `Fatti ${done} di ${total}…` : 'Quasi fatto…');
-    });
+    aiChain = aiChain.then(() => aiStep(current)).catch(err => console.error(err)).then(finishOne);
     await reload();
   }
+  await Promise.all([...active]);
   await aiChain;
 
   setQueueText('Fatto!');
@@ -311,6 +340,41 @@ async function runQueue() {
   const single = lastSingle;
   lastSingle = null;
   if (single && !stack.length && (await db.get(single))) openDetail(single);
+}
+
+function noteAIError(err) {
+  console.warn('AI fallita', err);
+  if (err.kind === 'nokey') problems.nokey = true;
+  else if (err.kind === 'quota') problems.quota = true;
+  else problems.ai++;
+  if (err.kind === 'key') toast('La chiave Gemini non funziona: controllala nelle impostazioni.', 5000);
+}
+
+function applyTags(target, r) {
+  Object.assign(target, {
+    name: r.name, category: r.category, colors: r.colors, pattern: r.pattern,
+    seasons: r.seasons, formality: r.formality, styles: r.styles, aiModel: r.model,
+  });
+}
+
+// Modo AI: contorno e scheda in una sola richiesta.
+async function fullAIStep(item) {
+  const next = { ...item, updatedAt: Date.now() };
+  delete next.pending;
+  try {
+    const r = await analyze(await forAI(item.photo, 1024), { segment: true });
+    applyTags(next, r);
+    // Se l'AI dice che non è un capo, lo lasciamo da rivedere.
+    next.needsReview = !r.isClothing;
+    let cutout = null;
+    try { cutout = await cutoutFromPolygon(item.photo, r.box, r.mask); } catch (err) { console.warn(err); }
+    if (!cutout) problems.bg++;
+    next.cutout = cutout;
+    next.useCutout = !!cutout;
+  } catch (err) {
+    noteAIError(err);
+  }
+  await saveIfExists(next);
 }
 
 async function backgroundStep(item, n) {
@@ -341,18 +405,10 @@ async function aiStep(item) {
   } else {
     try {
       const r = await analyze(await forAI(next.cutout || next.photo));
-      Object.assign(next, {
-        name: r.name, category: r.category, colors: r.colors, pattern: r.pattern,
-        seasons: r.seasons, formality: r.formality, styles: r.styles, aiModel: r.model,
-        // Se l'AI dice che non è un capo, lo lasciamo da rivedere.
-        needsReview: !r.isClothing,
-      });
+      applyTags(next, r);
+      next.needsReview = !r.isClothing;
     } catch (err) {
-      console.warn('AI fallita', err);
-      if (err.kind === 'nokey') problems.nokey = true;
-      else if (err.kind === 'quota') problems.quota = true;
-      else problems.ai++;
-      if (err.kind === 'key') toast('La chiave Gemini non funziona: controllala nelle impostazioni.', 5000);
+      noteAIError(err);
     }
   }
   await saveIfExists(next);
@@ -458,11 +514,16 @@ $('d-ai').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = 'Analizzo…';
   try {
-    const r = await analyze(await forAI(imageOf(editing)));
-    Object.assign(editing, {
-      name: r.name || editing.name, category: r.category, colors: r.colors, pattern: r.pattern,
-      seasons: r.seasons, formality: r.formality, styles: r.styles, aiModel: r.model,
-    });
+    // Se manca lo scontorno e si usa il modo AI, chiede anche il contorno.
+    const segment = !editing.cutout && bgMode() === 'ai';
+    const r = await analyze(await forAI(segment ? editing.photo : imageOf(editing), segment ? 1024 : 768), { segment });
+    const keepName = editing.name;
+    applyTags(editing, r);
+    editing.name = r.name || keepName;
+    if (segment) {
+      const cutout = await cutoutFromPolygon(editing.photo, r.box, r.mask).catch(() => null);
+      if (cutout) { editing.cutout = cutout; editing.useCutout = true; editing.updatedAt = Date.now(); }
+    }
     $('f-name').value = editing.name;
     dirty = true;
     fillForm();
@@ -504,6 +565,7 @@ $('btn-settings').addEventListener('click', () => {
   $('s-key').type = 'password';
   $('s-key-show').textContent = 'Mostra';
   setStatus('s-key-status', aiSettings.getKey() ? 'Chiave salvata.' : 'Nessuna chiave salvata.');
+  showBgMode();
   refreshStorage();
   openSheet($('settings'));
 });
@@ -527,6 +589,18 @@ $('s-key-save').addEventListener('click', async () => {
     setStatus('s-key-status', (err && err.message) || 'Verifica non riuscita.', 'err');
   }
 });
+
+function showBgMode() {
+  const m = bgMode();
+  for (const r of document.querySelectorAll('input[name="bgmode"]')) r.checked = r.value === m;
+  $('s-phone-extra').hidden = m !== 'phone';
+}
+for (const r of document.querySelectorAll('input[name="bgmode"]')) {
+  r.addEventListener('change', () => {
+    try { localStorage.setItem(BG_MODE_STORE, r.value); } catch { /* ignora */ }
+    showBgMode();
+  });
+}
 
 $('s-preload').addEventListener('click', async () => {
   const btn = $('s-preload');

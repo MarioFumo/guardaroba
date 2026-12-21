@@ -131,9 +131,14 @@
 
     <section class="block">
       <h3>Scontorno</h3>
-      <p>Lo sfondo viene tolto direttamente sul telefono. La prima volta scarica un modello di circa 55 MB (una volta sola): meglio farlo con il Wi‑Fi.</p>
-      <button id="s-preload" class="pill ghost">Scarica il modello ora</button>
-      <p id="s-preload-status" class="status"></p>
+      <p>Come togliere lo sfondo dalle foto.</p>
+      <label class="radio"><input type="radio" name="bgmode" value="ai"><span><b>Con l'AI</b> (consigliato): veloce, il telefono non fa fatica. Serve internet e la chiave Gemini.</span></label>
+      <label class="radio"><input type="radio" name="bgmode" value="phone"><span><b>Sul telefono</b>: bordi più precisi ma più lento. Funziona anche senza chiave.</span></label>
+      <div id="s-phone-extra" hidden>
+        <p class="hint">La prima volta scarica un modello di circa 55 MB (una volta sola): meglio con il Wi‑Fi.</p>
+        <button id="s-preload" class="pill ghost">Scarica il modello ora</button>
+        <p id="s-preload-status" class="status"></p>
+      </div>
     </section>
 
     <section class="block">

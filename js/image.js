@@ -110,6 +110,47 @@ function keepMainParts(data, w, h) {
   }
 }
 
+// Ritaglia la foto lungo il contorno indicato dall'AI (poligono normalizzato 0-1000).
+// box = [ymin, xmin, ymax, xmax]. Il contorno può essere espresso rispetto
+// all'intera immagine o rispetto al riquadro: si capisce da dove cadono i punti.
+export async function cutoutFromPolygon(blob, box, mask) {
+  if (!mask || mask.length < 3) return null;
+  const img = await loadImage(blob);
+  const w = img.naturalWidth, h = img.naturalHeight;
+
+  let pts = mask;
+  if (box) {
+    const [y0, x0, y1, x1] = box;
+    const tol = 25;
+    const inside = mask.filter(([x, y]) => x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol).length;
+    if (inside / mask.length < 0.8) {
+      // Punti relativi al riquadro: li riporta sull'immagine intera.
+      pts = mask.map(([x, y]) => [x0 + (x * (x1 - x0)) / 1000, y0 + (y * (y1 - y0)) / 1000]);
+    }
+  }
+  const px = pts.map(([x, y]) => [(x / 1000) * w, (y / 1000) * h]);
+
+  // Area del poligono: se è minuscola il contorno non è affidabile.
+  let area = 0;
+  for (let i = 0; i < px.length; i++) {
+    const [ax, ay] = px[i], [bx, by] = px[(i + 1) % px.length];
+    area += ax * by - bx * ay;
+  }
+  if (Math.abs(area) / 2 < w * h * 0.02) return null;
+
+  const c = canvas(w, h);
+  const ctx = c.getContext('2d');
+  ctx.beginPath();
+  px.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.restore();
+  const png = await toBlob(c, 'image/png');
+  return cropToContent(png);
+}
+
 // Versione su fondo bianco, piccola, da mandare all'AI.
 export async function forAI(blob, maxSide = 768) {
   const img = await loadImage(blob);

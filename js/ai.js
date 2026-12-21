@@ -89,6 +89,8 @@ export async function testKey(key) {
 const SCHEMA = {
   type: 'OBJECT',
   properties: {
+    box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } },
+    mask: { type: 'ARRAY', items: { type: 'ARRAY', items: { type: 'INTEGER' } } },
     is_clothing: { type: 'BOOLEAN' },
     name: { type: 'STRING' },
     category: { type: 'STRING', enum: keys(CATEGORIES) },
@@ -101,6 +103,11 @@ const SCHEMA = {
   required: ['is_clothing', 'name', 'category', 'colors', 'pattern', 'seasons', 'formality', 'styles'],
 };
 
+// Senza contorno: si usa quando lo sfondo è già stato tolto (o non serve).
+const SCHEMA_TAGS = { ...SCHEMA, properties: { ...SCHEMA.properties } };
+delete SCHEMA_TAGS.properties.box_2d;
+delete SCHEMA_TAGS.properties.mask;
+
 const PROMPT = `Sei un esperto di moda. Nella foto c'è un capo d'abbigliamento, delle scarpe, una borsa o un accessorio.
 Descrivilo in JSON:
 - is_clothing: false se nella foto non c'è un capo o un accessorio.
@@ -112,6 +119,10 @@ Descrivilo in JSON:
 - formality: da 1 (molto casual) a 5 (molto elegante).
 - styles: 1-3 stili tra ${keys(STYLES).join(', ')}.
 Rispondi solo con il JSON.`;
+
+const PROMPT_SEGMENT = PROMPT.replace('Rispondi solo con il JSON.', `- box_2d: il riquadro del capo principale, [ymin, xmin, ymax, xmax] normalizzato da 0 a 1000.
+- mask: il contorno preciso del capo principale come poligono di punti [x, y] normalizzati da 0 a 1000 rispetto all'intera immagine. Segui bene i bordi (maniche, colletto, lacci, spalline); usa almeno 40 punti. Se ci sono due scarpe, includile entrambe nel riquadro e fai il contorno della coppia. Non includere grucce, mani, letto o pavimento.
+Rispondi solo con il JSON.`);
 
 const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
 const pickMany = (arr, allowed, max) =>
@@ -128,7 +139,22 @@ function clean(raw) {
     seasons: pickMany(raw.seasons, keys(SEASONS), 4),
     formality: Number.isFinite(f) ? Math.min(5, Math.max(1, f)) : 2,
     styles: pickMany(raw.styles, keys(STYLES), 3),
+    box: validBox(raw.box_2d),
+    mask: validMask(raw.mask),
   };
+}
+
+function validBox(b) {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return null;
+  const [y0, x0, y1, x1] = b.map(v => Math.min(1000, Math.max(0, v)));
+  return y1 > y0 && x1 > x0 ? [y0, x0, y1, x1] : null;
+}
+
+function validMask(m) {
+  if (!Array.isArray(m)) return null;
+  const pts = m.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+    .map(p => [Math.min(1000, Math.max(0, p[0])), Math.min(1000, Math.max(0, p[1]))]);
+  return pts.length >= 3 ? pts : null;
 }
 
 function parseJSON(text) {
@@ -140,7 +166,8 @@ function parseJSON(text) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Analizza un capo. imageB64 è un JPEG in base64.
-export async function analyze(imageB64) {
+// Con segment = true chiede anche il contorno del capo (per togliere lo sfondo).
+export async function analyze(imageB64, { segment = false } = {}) {
   const key = settings.getKey();
   if (!key) throw new AIError('Manca la chiave API di Gemini.', 'nokey');
   let list = await models(key);
@@ -148,16 +175,22 @@ export async function analyze(imageB64) {
 
   for (let i = 0; i < list.length; i++) {
     const model = list[i];
+    let waits = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
       const body = {
         contents: [{ role: 'user', parts: [
           { inline_data: { mime_type: 'image/jpeg', data: imageB64 } },
-          { text: PROMPT },
+          { text: segment ? PROMPT_SEGMENT : PROMPT },
         ] }],
         generationConfig: {
           temperature: 0.2,
           responseMimeType: 'application/json',
-          ...(attempt === 0 ? { responseSchema: SCHEMA } : {}),
+          // Primo tentativo: schema rigido e ragionamento minimo (più veloce).
+          // Se il modello non li accetta, il secondo tentativo li toglie.
+          ...(attempt === 0 ? {
+            responseSchema: segment ? SCHEMA : SCHEMA_TAGS,
+            thinkingConfig: { thinkingLevel: 'minimal' },
+          } : {}),
         },
       };
       try {
@@ -168,8 +201,8 @@ export async function analyze(imageB64) {
         lastErr = err;
         if (err.kind === 'key' || err.kind === 'network' || err.kind === 'nokey') throw err;
         if (err.kind === 'quota') {
-          // Attesa breve se Google la indica, poi riprova; altrimenti passa al modello dopo.
-          if (err.retryMs && err.retryMs <= 30000 && attempt === 0) { await sleep(err.retryMs + 500); continue; }
+          // Limite al minuto: aspetta quanto indica Google (fino a 3 volte), poi riprova.
+          if (err.retryMs && err.retryMs <= 60000 && waits < 3) { waits++; await sleep(err.retryMs + 500); attempt--; continue; }
           break;
         }
         if (err.kind === 'model') {
