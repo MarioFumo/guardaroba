@@ -14,6 +14,8 @@ export const CATEGORIES = [
   ['completo', 'Tute e completi'],
   ['scarpe', 'Scarpe'],
   ['borsa', 'Borse'],
+  ['cappello', 'Cappelli'],
+  ['costume', 'Costumi e intimo'],
   ['accessorio', 'Accessori'],
   ['altro', 'Altro'],
 ];
@@ -71,6 +73,41 @@ export const STYLES = [
   ['vintage', 'Vintage'],
   ['romantico', 'Romantico'],
 ];
+
+// Quanto l'AI deve "osare" nel riconoscere i capi.
+export const AI_LEVELS = [
+  ['prudente', 'Prudente', 'Se ha dubbi lascia "Altro" e segna il capo da rivedere.', 80],
+  ['equilibrata', 'Equilibrata', 'Sceglie la risposta più probabile; segna da rivedere solo i casi incerti.', 55],
+  ['decisa', 'Decisa', 'Indovina sempre tutto, anche quando la foto non è chiarissima.', 0],
+];
+
+// Occasioni per il generatore di outfit.
+export const OCCASIONS = [
+  ['casual', 'Tutti i giorni'],
+  ['lavoro', 'Lavoro / ufficio'],
+  ['cena', 'Cena fuori'],
+  ['aperitivo', 'Aperitivo'],
+  ['appuntamento', 'Appuntamento'],
+  ['festa', 'Festa / serata'],
+  ['cerimonia', 'Cerimonia'],
+  ['sport', 'Sport / palestra'],
+  ['viaggio', 'Viaggio'],
+  ['casa', 'Relax a casa'],
+];
+
+export const TONES = [
+  ['casual', 'Più casual'],
+  ['normale', 'Normale'],
+  ['elegante', 'Più elegante'],
+];
+
+export function currentSeason(d = new Date()) {
+  const m = d.getMonth() + 1;
+  if (m === 12 || m <= 2) return 'inverno';
+  if (m <= 5) return 'primavera';
+  if (m <= 8) return 'estate';
+  return 'autunno';
+}
 
 export const FORMALITY = ['', 'Molto casual', 'Casual', 'Smart casual', 'Elegante', 'Molto elegante'];
 

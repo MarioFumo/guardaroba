@@ -1,5 +1,6 @@
 // Backup in un unico file JSON (immagini incluse), da salvare in File, Drive, ecc.
 import { blobToDataURL, dataURLToBlob } from './image.js';
+import { outfitsDb, inspoDb, meta } from './db.js';
 
 const FIELDS = ['id', 'createdAt', 'updatedAt', 'name', 'category', 'colors', 'pattern', 'seasons',
   'formality', 'styles', 'notes', 'useCutout', 'needsReview', 'aiModel'];
@@ -19,7 +20,17 @@ export async function exportBackup(items) {
     rec.cutout = it.cutout ? await blobToDataURL(it.cutout) : null;
     out.push(rec);
   }
-  const json = JSON.stringify({ app: 'guardaroba', format: 1, exportedAt: new Date().toISOString(), items: out });
+  // Outfit salvati, ispirazioni e profilo di stile (dalla versione 2).
+  const outfits = await outfitsDb.all().catch(() => []);
+  const inspo = [];
+  for (const it of await inspoDb.all().catch(() => [])) {
+    if (it.pending) continue;
+    const { photo, ...rest } = it;
+    inspo.push({ ...rest, photo: await blobToDataURL(photo) });
+  }
+  const profile = await meta.get('styleProfile').catch(() => null);
+  const notes = await meta.get('styleNotes').catch(() => null);
+  const json = JSON.stringify({ app: 'guardaroba', format: 2, exportedAt: new Date().toISOString(), items: out, outfits, inspo, profile, notes });
   const name = `guardaroba-backup-${today()}.json`;
   const file = new File([json], name, { type: 'application/json' });
 
@@ -56,5 +67,13 @@ export async function importBackup(file, db) {
     await db.put(item);
     n++;
   }
+  for (const o of Array.isArray(data.outfits) ? data.outfits : []) {
+    if (o && o.id && Array.isArray(o.items)) await outfitsDb.put(o);
+  }
+  for (const it of Array.isArray(data.inspo) ? data.inspo : []) {
+    if (it && it.id && it.photo) await inspoDb.put({ ...it, photo: await dataURLToBlob(it.photo) });
+  }
+  if (data.profile) await meta.set('styleProfile', data.profile);
+  if (data.notes) await meta.set('styleNotes', data.notes);
   return n;
 }
