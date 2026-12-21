@@ -5,6 +5,7 @@ import { inspoDb, meta, newId } from './db.js';
 import { analyzeInspiration, buildStyleProfile, settings as aiSettings } from './ai.js';
 import { shrinkPhoto, forAI } from './image.js';
 import { STYLES, COLORS, label } from './taxonomy.js';
+import { initSources, syncAll } from './sources.js';
 
 let list = [];
 const urls = new Map();
@@ -43,6 +44,7 @@ export async function initInspo() {
   }
   await reload();
   processPending();
+  await initSources(addBlobs);
 }
 
 export function pickInspo() { $('file-inspo').click(); }
@@ -50,6 +52,22 @@ export function pickInspo() { $('file-inspo').click(); }
 export async function showInspo() {
   await reload();
   renderProfile();
+  processPending();
+  syncAll(true);
+}
+
+// Immagini arrivate dalle bacheche collegate.
+export async function addBlobs(entries) {
+  const base = Date.now();
+  for (let i = 0; i < entries.length; i++) {
+    try {
+      const photo = await shrinkPhoto(entries[i].blob, 1280);
+      await inspoDb.put({ id: newId(), createdAt: base + i, photo, pending: true, source: entries[i].source });
+    } catch (err) {
+      console.warn(err);
+    }
+  }
+  await reload();
   processPending();
 }
 
@@ -167,6 +185,13 @@ function openInspo(it) {
     ...(it.colors || []).map(k => el('span', { class: 'chip' }, [swatch(colorHex(k)), document.createTextNode(label(COLORS, k))])),
   );
   $('id-pieces').textContent = (it.pieces || []).length ? 'Capi chiave: ' + it.pieces.join(', ') : '';
+  const src = it.source;
+  $('id-source').hidden = !src;
+  if (src) {
+    $('id-source-text').textContent = `Da Pinterest · ${src.title || src.ref}`;
+    $('id-source-link').href = src.link || '#';
+    $('id-source-link').hidden = !src.link;
+  }
   openSheet($('inspo-detail'));
 }
 

@@ -1,12 +1,12 @@
 // Service worker: l'app si apre anche offline e il modello di scontorno
 // si scarica una volta sola.
-const VERSION = 'v2.0.0';
+const VERSION = 'v2.1.0';
 const APP_CACHE = `guardaroba-app-${VERSION}`;
 const CDN_CACHE = 'guardaroba-cdn-v1';
 const APP_FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/taxonomy.js', 'js/image.js', 'js/bg.js', 'js/ai.js', 'js/backup.js',
-  'js/ui.js', 'js/outfit.js', 'js/inspo.js',
+  'js/ui.js', 'js/outfit.js', 'js/inspo.js', 'js/sources.js',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
 ];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'staticimgly.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
