@@ -60,8 +60,8 @@ a { color: var(--accent); }
 .card.photo img { object-fit: cover; padding: 0; }
 .card span { display: block; font-size: 13px; padding: 6px 10px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .card .badge { position: absolute; top: 8px; right: 8px; width: 12px; height: 12px; padding: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--tile); }
-.card.pending { display: grid; place-items: center; }
-.card.pending::after { content: ""; width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+.card.working img { opacity: .5; }
+.card.working::after { content: ""; position: absolute; top: 42%; left: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .empty { text-align: center; padding: 40px 28px; }

@@ -5,12 +5,11 @@ import { removeBg, preloadModel } from './bg.js';
 import { analyze, testKey, settings as aiSettings } from './ai.js';
 import { exportBackup, importBackup } from './backup.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = id => document.getElementById(id);
 
 const state = {
   items: [],
-  pending: [],               // capi in elaborazione (segnaposto nella griglia)
   filter: { cat: null, color: null, season: null, review: false },
   urls: new Map(),           // id -> objectURL dell'immagine mostrata
 };
@@ -137,6 +136,7 @@ function dropUrl(id) {
 /* ---------- Griglia e filtri ---------- */
 
 function matches(item) {
+  if (item.pending) return true;   // i capi in lavorazione si vedono sempre
   const f = state.filter;
   if (f.review && !item.needsReview) return false;
   if (f.cat && item.category !== f.cat) return false;
@@ -152,20 +152,21 @@ function chip(text, pressed, onclick, dotHex) {
 
 function renderFilters() {
   const f = state.filter;
+  const ready = state.items.filter(i => !i.pending);
   const counts = {};
-  for (const it of state.items) counts[it.category] = (counts[it.category] || 0) + 1;
+  for (const it of ready) counts[it.category] = (counts[it.category] || 0) + 1;
 
   const cats = $('cat-chips');
   cats.replaceChildren(
-    chip(`Tutto · ${state.items.length}`, !f.cat, () => { f.cat = null; render(); }),
+    chip(`Tutto · ${ready.length}`, !f.cat, () => { f.cat = null; render(); }),
     ...CATEGORIES.filter(([k]) => counts[k]).map(([k, name]) =>
       chip(`${name} · ${counts[k]}`, f.cat === k, () => { f.cat = f.cat === k ? null : k; render(); })),
   );
 
   const extra = $('extra-chips');
-  const used = new Set(state.items.flatMap(i => i.colors || []));
-  const seasonsUsed = new Set(state.items.flatMap(i => i.seasons || []));
-  const toReview = state.items.filter(i => i.needsReview).length;
+  const used = new Set(ready.flatMap(i => i.colors || []));
+  const seasonsUsed = new Set(ready.flatMap(i => i.seasons || []));
+  const toReview = ready.filter(i => i.needsReview).length;
   extra.replaceChildren(
     ...(toReview ? [chip(`Da rivedere · ${toReview}`, f.review, () => { f.review = !f.review; render(); })] : []),
     ...SEASONS.filter(([k]) => seasonsUsed.has(k)).map(([k, name]) =>
@@ -173,34 +174,35 @@ function renderFilters() {
     ...COLORS.filter(([k]) => used.has(k)).map(([k, name, hex]) =>
       chip(name, f.color === k, () => { f.color = f.color === k ? null : k; render(); }, hex)),
   );
-  extra.hidden = !state.items.length;
-  cats.hidden = !state.items.length;
+  extra.hidden = !ready.length;
+  cats.hidden = !ready.length;
 }
 
 function renderGrid() {
   const grid = $('grid');
   const shown = state.items.filter(matches);
-  const cards = state.pending.map(() => el('div', { class: 'card pending', 'aria-label': 'In elaborazione' }));
+  const cards = [];
   for (const it of shown) {
     const useCut = it.useCutout && it.cutout;
     cards.push(el('button', {
-      class: 'card' + (useCut ? '' : ' photo'),
+      class: 'card' + (useCut ? '' : ' photo') + (it.pending ? ' working' : ''),
       type: 'button',
-      onclick: () => openDetail(it.id),
+      onclick: () => (it.pending ? toast('Questo capo è ancora in lavorazione.') : openDetail(it.id)),
     }, [
       el('img', { src: urlFor(it), alt: it.name || label(CATEGORIES, it.category), loading: 'lazy', decoding: 'async' }),
-      el('span', { text: it.name || label(CATEGORIES, it.category) }),
-      it.needsReview ? el('i', { class: 'badge', title: 'Da rivedere' }) : null,
+      el('span', { text: it.pending ? 'In lavorazione…' : it.name || label(CATEGORIES, it.category) }),
+      it.needsReview && !it.pending ? el('i', { class: 'badge', title: 'Da rivedere' }) : null,
     ]));
   }
   grid.replaceChildren(...cards);
 
-  const empty = !state.items.length && !state.pending.length;
+  const empty = !state.items.length;
   $('empty').hidden = !empty;
-  $('no-results').hidden = empty || shown.length > 0 || state.pending.length > 0;
+  $('no-results').hidden = empty || shown.length > 0;
   const cta = $('empty-cta');
   if (cta) cta.textContent = aiSettings.getKey() ? 'Aggiungi il primo capo' : "Prima imposta l'AI (gratis)";
-  $('count').textContent = state.items.length ? `${state.items.length} cap${state.items.length === 1 ? 'o' : 'i'}` : '';
+  const n = state.items.filter(i => !i.pending).length;
+  $('count').textContent = n ? `${n} cap${n === 1 ? 'o' : 'i'}` : '';
 }
 
 function render() {
@@ -215,9 +217,15 @@ async function reload() {
 
 /* ---------- Aggiunta capi ---------- */
 
-const queue = [];
+// Ogni foto scelta viene salvata subito sul telefono come "in lavorazione":
+// se la pagina si ricarica o l'app si chiude, il lavoro riprende da dove era.
+// Lo scontorno di un capo avviene mentre l'AI analizza quello precedente.
+
+const queue = [];          // id dei capi da elaborare
 let running = false;
 let total = 0, done = 0;
+let problems = null;
+let lastSingle = null;     // se è stato aggiunto un solo capo, poi si apre la scheda
 
 function setQueueText(text) {
   $('queue').hidden = false;
@@ -225,40 +233,68 @@ function setQueueText(text) {
   $('queue-fill').style.width = `${Math.round((done / Math.max(1, total)) * 100)}%`;
 }
 
-function enqueue(files, removeBackground) {
+// Salva il capo solo se esiste ancora (l'utente potrebbe averlo cancellato).
+async function saveIfExists(item) {
+  if (!(await db.get(item.id))) return false;
+  await db.put(item);
+  return true;
+}
+
+async function enqueue(files, removeBackground) {
   const list = [...files].filter(f => f && (f.type.startsWith('image/') || !f.type));
   if (!list.length) return;
-  for (const f of list) {
-    const job = { file: f, bg: removeBackground, single: list.length === 1 };
-    queue.push(job);
-    state.pending.push(job);
+  askPersist();
+  const base = Date.now();
+  let added = 0;
+  for (let i = 0; i < list.length; i++) {
+    setQueueText(list.length > 1 ? `Salvo le foto: ${i + 1} di ${list.length}…` : 'Salvo la foto…');
+    try {
+      const photo = await shrinkPhoto(list[i]);
+      const item = {
+        id: newId(), createdAt: base + i, updatedAt: base + i,
+        name: '', category: 'altro', colors: [], pattern: 'tinta_unita', seasons: [], formality: 2, styles: [], notes: '',
+        photo, cutout: null, useCutout: false, needsReview: true, aiModel: null,
+        pending: { bg: removeBackground, ai: true },
+      };
+      await db.put(item);
+      queue.push(item.id);
+      total++;
+      added++;
+      lastSingle = list.length === 1 ? item.id : null;
+    } catch (err) {
+      console.error(err);
+      toast(`Una foto non si può leggere${err && err.message ? ': ' + err.message : ''}.`, 5000);
+    }
   }
-  total += list.length;
-  renderGrid();
-  if (!running) runQueue();
+  await reload();
+  if (added && !running) runQueue();
 }
 
 async function runQueue() {
   running = true;
-  const problems = { bg: 0, ai: 0, nokey: false, quota: false };
-  let lastSavedId = null, singleJob = false;
-  askPersist();
+  problems = { bg: 0, ai: 0, nokey: false, quota: false };
+  let aiChain = Promise.resolve();
 
   while (queue.length) {
-    const job = queue.shift();
+    const id = queue.shift();
     const n = done + 1;
+    let item = await db.get(id);
+    if (!item || !item.pending) { done++; continue; }
     try {
-      const saved = await processOne(job, n, problems);
-      lastSavedId = saved.id;
-      singleJob = job.single;
+      if (item.pending.bg) item = await backgroundStep(item, n);
     } catch (err) {
       console.error(err);
-      toast(`Non sono riuscito a salvare una foto${err && err.message ? ': ' + err.message : ''}.`, 5000);
     }
-    done++;
-    state.pending.splice(state.pending.indexOf(job), 1);
+    // L'AI lavora in fila, ma in parallelo allo scontorno del capo successivo.
+    const current = item;
+    aiChain = aiChain.then(() => aiStep(current)).catch(err => console.error(err)).then(async () => {
+      done++;
+      await reload();
+      if (running) setQueueText(queue.length || done < total ? `Fatti ${done} di ${total}…` : 'Quasi fatto…');
+    });
     await reload();
   }
+  await aiChain;
 
   setQueueText('Fatto!');
   setTimeout(() => { if (!running) $('queue').hidden = true; }, 1500);
@@ -272,44 +308,40 @@ async function runQueue() {
   else if (problems.ai) notes.push(`scheda da completare a mano su ${problems.ai} capi`);
   if (notes.length) { const t = notes.join(' · '); toast(t[0].toUpperCase() + t.slice(1), 6000); }
 
-  if (singleJob && lastSavedId && !stack.length) openDetail(lastSavedId);
+  const single = lastSingle;
+  lastSingle = null;
+  if (single && !stack.length && (await db.get(single))) openDetail(single);
 }
 
-async function processOne(job, n, problems) {
+async function backgroundStep(item, n) {
   const head = total > 1 ? `Capo ${n} di ${total} · ` : '';
-  setQueueText(head + 'preparo la foto…');
-  const photo = await shrinkPhoto(job.file);
-
+  setQueueText(head + 'tolgo lo sfondo…');
   let cutout = null;
-  if (job.bg) {
-    setQueueText(head + 'tolgo lo sfondo…');
-    try {
-      const raw = await removeBg(photo, (key, p) => {
-        if (/fetch/.test(key) && p < 1) setQueueText(`${head}scarico il modello di scontorno (solo la prima volta): ${Math.round(p * 100)}%`);
-        else setQueueText(head + 'tolgo lo sfondo…');
-      });
-      cutout = await cropToContent(raw);
-      if (!cutout) problems.bg++;
-    } catch (err) {
-      console.warn('Scontorno fallito', err);
-      problems.bg++;
-    }
+  try {
+    const raw = await removeBg(item.photo, (key, p) => {
+      if (/fetch/.test(key) && p < 1) setQueueText(`${head}scarico il modello di scontorno (solo la prima volta): ${Math.round(p * 100)}%`);
+      else setQueueText(head + 'tolgo lo sfondo…');
+    });
+    cutout = await cropToContent(raw);
+    if (!cutout) problems.bg++;
+  } catch (err) {
+    console.warn('Scontorno fallito', err);
+    problems.bg++;
   }
+  const next = { ...item, cutout, useCutout: !!cutout, updatedAt: Date.now(), pending: { ...item.pending, bg: false } };
+  await saveIfExists(next);
+  return next;
+}
 
-  const now = Date.now();
-  const item = {
-    id: newId(), createdAt: now, updatedAt: now,
-    name: '', category: 'altro', colors: [], pattern: 'tinta_unita', seasons: [], formality: 2, styles: [], notes: '',
-    photo, cutout, useCutout: !!cutout, needsReview: true, aiModel: null,
-  };
-
+async function aiStep(item) {
+  const next = { ...item, updatedAt: Date.now() };
+  delete next.pending;
   if (!aiSettings.getKey()) {
     problems.nokey = true;
   } else {
-    setQueueText(head + "l'AI sta guardando il capo…");
     try {
-      const r = await analyze(await forAI(cutout || photo));
-      Object.assign(item, {
+      const r = await analyze(await forAI(next.cutout || next.photo));
+      Object.assign(next, {
         name: r.name, category: r.category, colors: r.colors, pattern: r.pattern,
         seasons: r.seasons, formality: r.formality, styles: r.styles, aiModel: r.model,
         // Se l'AI dice che non è un capo, lo lasciamo da rivedere.
@@ -323,9 +355,16 @@ async function processOne(job, n, problems) {
       if (err.kind === 'key') toast('La chiave Gemini non funziona: controllala nelle impostazioni.', 5000);
     }
   }
+  await saveIfExists(next);
+}
 
-  await db.put(item);
-  return item;
+// All'avvio riprende i capi rimasti in lavorazione.
+function resumePending() {
+  const left = state.items.filter(i => i.pending).sort((a, b) => a.createdAt - b.createdAt);
+  if (!left.length || running) return;
+  for (const it of left) { queue.push(it.id); total++; }
+  toast(`Riprendo ${left.length} cap${left.length === 1 ? 'o' : 'i'} rimast${left.length === 1 ? 'o' : 'i'} in lavorazione.`);
+  runQueue();
 }
 
 $('btn-add').addEventListener('click', () => openSheet($('add-sheet')));
@@ -591,12 +630,30 @@ function emptyState() {
   }
 }
 
+// Il service worker aggiunge gli header che permettono allo scontorno di usare
+// tutti i core del telefono. Valgono dopo un ricaricamento: lo facciamo una
+// volta sola, e mai mentre si stanno elaborando dei capi.
+let willReload = false;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW non registrato', err));
+  const tryIsolate = () => {
+    let tried = false;
+    try { tried = sessionStorage.getItem('guardaroba.coiReload') === '1'; } catch { tried = true; }
+    if (self.crossOriginIsolated || tried || running) return;
+    try { sessionStorage.setItem('guardaroba.coiReload', '1'); } catch { /* ignora */ }
+    willReload = true;
+    location.reload();
+  };
+  if (!navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', tryIsolate, { once: true });
+  } else if (!self.crossOriginIsolated) {
+    // Service worker vecchio, senza gli header nuovi: si aggiorna e poi ricarica.
+    navigator.serviceWorker.addEventListener('controllerchange', tryIsolate, { once: true });
+  }
 }
 
 emptyState();
-reload().catch(err => {
+reload().then(() => { if (!willReload) resumePending(); }).catch(err => {
   console.error(err);
   toast("Non riesco ad aprire l'archivio del telefono. Se sei in navigazione privata, aprila in una scheda normale.", 8000);
 });

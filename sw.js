@@ -1,6 +1,6 @@
 // Service worker: l'app si apre anche offline e il modello di scontorno
 // si scarica una volta sola.
-const VERSION = 'v1.0.8';
+const VERSION = 'v1.1.0';
 const APP_CACHE = `guardaroba-app-${VERSION}`;
 const CDN_CACHE = 'guardaroba-cdn-v1';
 const APP_FILES = [
@@ -52,10 +52,21 @@ self.addEventListener('fetch', e => {
       try {
         const res = await fetch(req);
         if (res.ok) (await caches.open(APP_CACHE)).put(req, res.clone()).catch(() => {});
-        return res;
+        return isolate(res);
       } catch {
-        return (await caches.match(req, { ignoreSearch: true })) || caches.match('index.html');
+        const hit = (await caches.match(req, { ignoreSearch: true })) || (await caches.match('index.html'));
+        return hit ? isolate(hit) : Response.error();
       }
     })());
   }
 });
+
+// Aggiunge gli header di "isolamento" (GitHub Pages non permette di impostarli):
+// così lo scontorno può usare tutti i core del processore invece di uno solo.
+function isolate(res) {
+  if (!res || res.status === 0 || res.type === 'opaqueredirect') return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
