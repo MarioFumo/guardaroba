@@ -232,3 +232,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .e-size input { flex: 1; }
 .e-row { justify-content: center; flex-wrap: wrap; margin-top: 4px; }
 .e-row .pill { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.e-bgs { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-weight: 700; font-size: 14px; }
+.e-bgs span { margin-right: 4px; }
+.e-bg { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+.e-bg[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-2); }
+.e-bg[data-bg="check"] { background: repeating-conic-gradient(#ffd0e4 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
+.e-bg[data-bg="dark"] { background: #2b2230; }
+.e-bg[data-bg="green"] { background: #19c37d; }
+.e-bg[data-bg="white"] { background: #fff; }
+.e-stage[data-bg="dark"] { background: #2b2230; }
+.e-stage[data-bg="green"] { background: #19c37d; }
+.e-stage[data-bg="white"] { background: #fff; }

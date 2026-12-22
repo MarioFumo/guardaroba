@@ -34,8 +34,11 @@ function render() {
   const g = view.getContext('2d');
   g.clearRect(0, 0, W, H);
   // Le parti tolte restano visibili, sbiadite: così si vede cosa ripristinare.
-  g.globalAlpha = 0.22;
-  g.drawImage(photo, 0, 0);
+  const ghost = Number($('e-ghost').value) / 100;
+  if (ghost > 0) {
+    g.globalAlpha = ghost;
+    g.drawImage(photo, 0, 0);
+  }
   g.globalAlpha = 1;
   const t = composite();
   g.drawImage(t, 0, 0);
@@ -357,6 +360,15 @@ export function initEditor() {
     render();
   });
   $('e-zoom').addEventListener('click', fit);
+  // Quanto si vedono le parti tolte (0 = per niente: si vede solo il capo ritagliato).
+  $('e-ghost').addEventListener('input', () => { if (W) render(); });
+  // Sfondo di contrasto: su scuro o verde si vedono meglio i residui chiari.
+  for (const b of document.querySelectorAll('.e-bg')) {
+    b.addEventListener('click', () => {
+      for (const o of document.querySelectorAll('.e-bg')) o.setAttribute('aria-pressed', String(o === b));
+      $('e-stage').dataset.bg = b.dataset.bg;
+    });
+  }
   $('e-all').addEventListener('click', () => fillMask(g => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); }));
   $('e-ai').addEventListener('click', redoAI);
   $('e-phone').addEventListener('click', redoPhone);
