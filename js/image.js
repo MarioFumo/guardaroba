@@ -43,7 +43,7 @@ export async function shrinkPhoto(blob, maxSide = 1280) {
 
 // Ritaglia un'immagine scontornata attorno al capo, con un po' di margine,
 // e la salva come PNG (mantiene la trasparenza).
-export async function cropToContent(blob, maxSide = 900) {
+export async function cropToContent(blob, maxSide = 900, { keepParts = true } = {}) {
   const img = await loadImage(blob);
   const src = drawScaled(img, maxSide);
   const ctx = src.getContext('2d', { willReadFrequently: true });
@@ -54,7 +54,7 @@ export async function cropToContent(blob, maxSide = 900) {
   for (let i = 3; i < data.length; i += 4) {
     if (data[i] < 60) data[i] = 0;
   }
-  keepMainParts(data, w, h);
+  if (keepParts) keepMainParts(data, w, h);
   ctx.putImageData(imgData, 0, 0);
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) {
@@ -113,6 +113,21 @@ function keepMainParts(data, w, h) {
 // Ritaglia la foto lungo il contorno indicato dall'AI (poligono normalizzato 0-1000).
 // box = [ymin, xmin, ymax, xmax]. Il contorno può essere espresso rispetto
 // all'intera immagine o rispetto al riquadro: si capisce da dove cadono i punti.
+// Punti del contorno dell'AI in pixel, per un'immagine larga w e alta h (o null).
+export function polygonPixels(box, mask, w, h) {
+  if (!mask || mask.length < 3) return null;
+  let pts = mask;
+  if (box) {
+    const [y0, x0, y1, x1] = box;
+    const tol = 25;
+    const inside = mask.filter(([x, y]) => x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol).length;
+    if (inside / mask.length < 0.8) {
+      pts = mask.map(([x, y]) => [x0 + (x * (x1 - x0)) / 1000, y0 + (y * (y1 - y0)) / 1000]);
+    }
+  }
+  return pts.map(([x, y]) => [(x / 1000) * w, (y / 1000) * h]);
+}
+
 export async function cutoutFromPolygon(blob, box, mask) {
   if (!mask || mask.length < 3) return null;
   const img = await loadImage(blob);
