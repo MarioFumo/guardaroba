@@ -243,3 +243,51 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .e-stage[data-bg="dark"] { background: #2b2230; }
 .e-stage[data-bg="green"] { background: #19c37d; }
 .e-stage[data-bg="white"] { background: #fff; }
+
+/* Barra in basso con 4 schede */
+.tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tab svg { padding: 3px 12px; }
+.seg.seg2 { grid-template-columns: 1fr 1fr; }
+
+/* I tuoi stili */
+.style-row { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
+.style-row::-webkit-scrollbar { display: none; }
+.style-card { flex: none; width: 150px; background: var(--surface); border-radius: 22px; padding: 6px; box-shadow: var(--shadow); outline: 1.5px solid var(--line); }
+.style-card.active { outline: 2.5px solid var(--accent); }
+.style-cover { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 100%; height: 120px; border: 0; padding: 0; border-radius: 16px; overflow: hidden; background: var(--tile); }
+.style-cover img { width: 100%; height: 100%; object-fit: cover; }
+.style-cover img:only-child { grid-column: span 2; }
+.style-info { display: flex; flex-direction: column; padding: 6px 4px 2px; }
+.style-info b { font: 700 15px/1.2 var(--title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.style-info .hint { font-size: 12px; }
+.style-follow { width: 100%; margin-top: 4px; border: 0; border-radius: 999px; min-height: 34px; font-size: 13px; font-weight: 800; background: var(--accent-2); color: var(--accent); }
+.style-follow[aria-pressed="true"] { background: var(--grad); color: #fff; }
+.chip.aesthetic { background: var(--lilac-2); border-color: transparent; color: #8a4ee0; font-weight: 800; }
+
+/* Shop */
+.sh-bar { margin-top: 14px; flex-wrap: wrap; }
+.sh-styles { padding: 8px 0 0; }
+.products { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); margin-top: 12px; }
+@media (max-width: 380px) { .products { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.product { background: var(--surface); border-radius: 22px; padding: 8px; box-shadow: var(--shadow); outline: 1.5px solid var(--line); display: flex; flex-direction: column; }
+.p-photo { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: var(--tile); }
+.p-photo img { width: 100%; height: 100%; object-fit: cover; }
+.p-brand { position: absolute; left: 8px; top: 8px; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.92); font-size: 12px; font-weight: 800; color: var(--ink); }
+.p-new { position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; background: var(--grad); font-size: 11px; font-weight: 800; color: #fff; }
+.p-heart { position: absolute; right: 8px; top: 8px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: var(--accent); font-size: 20px; line-height: 1; }
+.p-heart[aria-pressed="true"] { background: var(--grad); color: #fff; }
+.product h3 { font: 700 15px/1.25 var(--title); margin: 8px 4px 2px; }
+.p-why { margin: 0 4px 4px; font-size: 13px; color: var(--muted); }
+.p-meta { margin: 0 4px 6px; font-size: 12px; font-weight: 800; color: var(--accent); }
+.p-actions { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+.p-actions .pill { min-height: 38px; font-size: 13px; padding: 0 10px; display: flex; align-items: center; justify-content: center; text-decoration: none; text-align: center; }
+.product .link-btn { font-size: 13px; min-height: 36px; }
+.pair { background: var(--lilac-2); border-radius: 14px; padding: 8px; }
+.pair p { margin: 6px 2px 0; font-size: 13px; }
+.pair-row { display: flex; gap: 6px; overflow-x: auto; }
+.pair-piece { flex: none; width: 56px; height: 56px; border: 0; padding: 4px; border-radius: 12px; background: #fff; }
+.pair-piece img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Lente d'ingrandimento del ritocco */
+.e-loupe { position: absolute; left: 10px; top: 10px; width: 120px; height: 120px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 6px 20px rgba(74, 33, 65, .35), 0 0 0 2px var(--accent); pointer-events: none; z-index: 3; }
+.e-loupe.right { left: auto; right: 10px; }

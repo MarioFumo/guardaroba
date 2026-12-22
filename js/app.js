@@ -9,8 +9,9 @@ import { initOutfits, showOutfits } from './outfit.js';
 import { initInspo, showInspo, pickInspo } from './inspo.js';
 import * as worn from './worn.js';
 import { initEditor, openEditor } from './editor.js';
+import { initShop, showShop } from './shop.js';
 
-const VERSION = '2.4.1';
+const VERSION = '2.5.0';
 
 const state = {
   items: [],
@@ -123,7 +124,7 @@ async function reload() {
 /* ---------- Schermate (Armadio, Outfit, Ispirazione) ---------- */
 
 let view = 'closet';
-const TITLES = { closet: 'Guardaroba', outfit: 'Outfit', inspo: 'Ispirazione' };
+const TITLES = { closet: 'Guardaroba', outfit: 'Outfit', inspo: 'Ispirazione', shop: 'Shop' };
 
 // Tasto indietro del telefono: da Outfit o Ispirazione torna all'Armadio,
 // chiude i fogli aperti; solo dall'Armadio esce dall'app.
@@ -136,7 +137,7 @@ function setView(v, how = 'replace') {
   }
   $('title').textContent = TITLES[v];
   $('count').hidden = v !== 'closet';
-  $('btn-add').hidden = v === 'outfit';
+  $('btn-add').hidden = v === 'outfit' || v === 'shop';
   $('btn-add').setAttribute('aria-label', v === 'inspo' ? 'Aggiungi ispirazioni' : 'Aggiungi capi');
   try {
     const url = v === 'closet' ? location.pathname : '#' + v;
@@ -146,6 +147,7 @@ function setView(v, how = 'replace') {
   window.scrollTo(0, 0);
   if (v === 'outfit') showOutfits();
   if (v === 'inspo') showInspo();
+  if (v === 'shop') showShop();
 }
 
 for (const t of document.querySelectorAll('.tab')) {
@@ -732,6 +734,7 @@ if ('serviceWorker' in navigator) {
 initOutfits({ getItems: () => state.items.filter(i => !i.pending), urlFor, openDetail, onWorn: () => renderGrid() });
 worn.load().then(() => renderGrid()).catch(() => {});
 initInspo().catch(err => console.error(err));
+initShop({ getItems: () => state.items.filter(i => !i.pending), urlFor, openDetail }).catch(err => console.error(err));
 
 // Da "Condividi" (Android) arrivano le foto; se arriva solo un link lo spieghiamo.
 const params = new URLSearchParams(location.search);
