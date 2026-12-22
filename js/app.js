@@ -7,8 +7,9 @@ import { exportBackup, importBackup } from './backup.js';
 import { $, toast, el, ask, chip, stack, guards, openSheet } from './ui.js';
 import { initOutfits, showOutfits } from './outfit.js';
 import { initInspo, showInspo, pickInspo } from './inspo.js';
+import * as worn from './worn.js';
 
-const VERSION = '2.0.0';
+const VERSION = '2.3.0';
 
 const state = {
   items: [],
@@ -81,6 +82,7 @@ function renderFilters() {
 function renderGrid() {
   const grid = $('grid');
   const shown = state.items.filter(matches);
+  const stats = worn.itemStats();
   const cards = [];
   for (const it of shown) {
     const useCut = it.useCutout && it.cutout;
@@ -92,6 +94,7 @@ function renderGrid() {
       el('img', { src: urlFor(it), alt: it.name || label(CATEGORIES, it.category), loading: 'lazy', decoding: 'async' }),
       el('span', { text: it.pending ? 'In lavorazione…' : it.name || label(CATEGORIES, it.category) }),
       it.needsReview && !it.pending ? el('i', { class: 'badge', title: 'Da rivedere' }) : null,
+      stats.has(it.id) && !it.pending ? el('b', { class: 'worn-pill' + (worn.daysSince(stats.get(it.id).last) < 7 ? ' recent' : ''), text: worn.short(stats.get(it.id).last), title: 'Ultima volta indossato' }) : null,
     ]));
   }
   grid.replaceChildren(...cards);
@@ -389,6 +392,10 @@ function fillForm() {
   $('d-toggle-img').hidden = !it.cutout;
   $('d-toggle-img').textContent = it.useCutout ? 'Usa la foto originale' : 'Usa la foto scontornata';
   $('d-title').textContent = it.name || label(CATEGORIES, it.category);
+  const st = worn.itemStats().get(it.id);
+  $('d-worn').textContent = st
+    ? `Indossato ${st.count} ${st.count === 1 ? 'volta' : 'volte'} · ultima ${worn.ago(st.last)} (${new Date(st.last).toLocaleDateString('it-IT')})`
+    : 'Mai indossato in un look del diario';
 }
 
 async function openDetail(id) {
@@ -685,7 +692,8 @@ if ('serviceWorker' in navigator) {
   }
 }
 
-initOutfits({ getItems: () => state.items.filter(i => !i.pending), urlFor, openDetail });
+initOutfits({ getItems: () => state.items.filter(i => !i.pending), urlFor, openDetail, onWorn: () => renderGrid() });
+worn.load().then(() => renderGrid()).catch(() => {});
 initInspo().catch(err => console.error(err));
 
 // Da "Condividi" (Android) arrivano le foto; se arriva solo un link lo spieghiamo.

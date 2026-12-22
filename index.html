@@ -65,6 +65,7 @@
   <div class="seg" role="tablist" aria-label="Outfit">
     <button id="o-tab-new" class="seg-btn" role="tab" aria-selected="true" type="button">Crea look</button>
     <button id="o-tab-saved" class="seg-btn" role="tab" aria-selected="false" type="button">Salvati <span id="o-saved-count"></span></button>
+    <button id="o-tab-diary" class="seg-btn" role="tab" aria-selected="false" type="button">Diario</button>
   </div>
   <section id="o-new-pane" class="pane">
     <h2 class="pane-title">Cosa mi metto?</h2>
@@ -88,6 +89,12 @@
     <h2 class="pane-title">I tuoi look</h2>
     <p id="o-saved-empty" class="hint">Tocca "Salva" su un look per ritrovarlo qui.</p>
     <div id="o-saved" class="outfits"></div>
+  </section>
+  <section id="o-diary-pane" class="pane" hidden>
+    <h2 class="pane-title">Diario dei look</h2>
+    <p class="hint">Quando tocchi "Indossato" su un look, finisce qui con la data. L'AI lo usa per non farti ripetere gli stessi capi.</p>
+    <p id="o-diary-empty" class="hint">Ancora nessun look indossato.</p>
+    <div id="o-diary" class="outfits"></div>
   </section>
 </div>
 
@@ -176,6 +183,7 @@
       <button id="d-save" class="pill">Salva</button>
     </div>
     <div class="d-photo"><img id="d-img" alt=""></div>
+    <p id="d-worn" class="hint worn-line"></p>
     <div class="d-photo-actions">
       <button id="d-toggle-img" class="link-btn">Usa la foto originale</button>
       <button id="d-ai" class="link-btn">Rianalizza con l'AI</button>
