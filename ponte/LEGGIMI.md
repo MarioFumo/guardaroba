@@ -1,6 +1,6 @@
-# Ponte di Guardaroba (Cloudflare, gratis)
+# Ponte di Musa (Cloudflare, gratis)
 
-Il ponte è un piccolo server che legge le **bacheche pubbliche di Pinterest** e passa le immagini all'app.
+Il ponte è un piccolo server che legge le **bacheche pubbliche di Pinterest** (e le pagine Instagram) e passa le immagini all'app. Se colleghi "Images" (vedi sotto) toglie anche lo **sfondo alle foto dei capi** con un modello professionale.
 Serve perché Pinterest non permette alle pagine web di leggere le bacheche direttamente.
 Si crea **una volta sola** e può essere usato da tutte le persone che usano l'app (basta inserire lo stesso indirizzo).
 
@@ -25,5 +25,16 @@ Fatto. Ora nella scheda **Ispirazione** incolli il link di una bacheca (dall'app
 
 - Le bacheche devono essere **pubbliche** (quelle segrete non si possono leggere).
 - L'app controlla le bacheche al massimo ogni 6 ore, quando apri la scheda Ispirazione, e importa fino a 12 idee nuove per bacheca ogni volta. Con "Cerca idee nuove ora" lo fai subito.
-- Il ponte risponde solo all'app Guardaroba (indirizzo `mariofumo.github.io`): non è un servizio aperto a tutti.
+- Il ponte risponde solo all'app Musa (indirizzo `mariofumo.github.io`): non è un servizio aperto a tutti.
 - Se un giorno il codice del ponte cambia, basta ripetere i passi 4-6.
+
+## Scontorno professionale (facoltativo, consigliato)
+
+Con questo passaggio le foto dei capi vengono scontornate da Cloudflare con il modello **BiRefNet**: molto più preciso dello scontorno fatto sul telefono. È gratis fino a 5.000 foto al mese (oltre, semplicemente si ferma: non si paga niente).
+
+1. Aggiorna il codice del ponte (passi 4-6 qui sopra).
+2. Nella pagina del worker `guardaroba-ponte` apri **Impostazioni** (Settings) → **Associazioni** (Bindings) → **Aggiungi** (Add).
+3. Scegli **Images** e come nome della variabile scrivi esattamente `IMAGES`. Salva e distribuisci.
+4. Controlla: aprendo l'indirizzo del ponte con `/health` alla fine deve comparire `"cutout":true`.
+
+Se lo scontorno del ponte non è attivo, l'app continua a scontornare sul telefono come prima.

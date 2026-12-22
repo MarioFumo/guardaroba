@@ -1,6 +1,8 @@
-// Guardaroba · ponte (Cloudflare Worker gratuito)
+// Musa · ponte (Cloudflare Worker gratuito)
 // Legge per l'app le bacheche pubbliche di Pinterest e, se configurato, le pagine
-// Instagram Business/Creator tramite l'API ufficiale. Risponde solo all'app.
+// Instagram Business/Creator tramite l'API ufficiale. Se al worker è collegato
+// "Images" (binding IMAGES) toglie anche lo sfondo alle foto dei capi con il
+// modello BiRefNet di Cloudflare (gratis fino a 5.000 foto al mese). Risponde solo all'app.
 //
 // Come si installa: vedi ponte/LEGGIMI.md
 
@@ -17,26 +19,28 @@ const GRAPH = 'https://graph.facebook.com/v25.0';
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
     const allowed = ALLOWED_ORIGINS.includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': allowed ? origin : ALLOWED_ORIGINS[0],
-      'Access-Control-Allow-Headers': 'x-ig-token, x-ig-user',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': 'x-ig-token, x-ig-user, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Vary': 'Origin',
     };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (request.method !== 'GET') return json({ error: 'Metodo non permesso' }, 405, cors);
-
     const url = new URL(request.url);
+    const isCutout = url.pathname === '/cutout';
+    if (request.method !== (isCutout ? 'POST' : 'GET')) return json({ error: 'Metodo non permesso' }, 405, cors);
+
     try {
-      if (url.pathname === '/health') return json({ ok: true, app: 'guardaroba-ponte', version: 1 }, 200, cors);
+      if (url.pathname === '/health') return json({ ok: true, app: 'guardaroba-ponte', version: 2, cutout: !!(env && env.IMAGES) }, 200, cors);
       if (!allowed) return json({ error: 'Origine non autorizzata' }, 403, cors);
       if (url.pathname === '/pinterest') return await pinterest(url, cors);
       if (url.pathname === '/img') return await image(url, cors);
       if (url.pathname === '/instagram/account') return await igAccount(request, cors);
       if (url.pathname === '/instagram') return await igPage(request, url, cors);
+      if (isCutout) return await cutout(request, env, cors);
       return json({ error: 'Percorso sconosciuto' }, 404, cors);
     } catch (err) {
       return json({ error: String(err && err.message || err) }, 502, cors);
@@ -151,4 +155,22 @@ async function igPage(request, url, cors) {
     if (img) items.push({ id: m.id, title: (m.caption || '').slice(0, 200), link: m.permalink, date: m.timestamp, image: img });
   }
   return json({ page: bd.username || username, title: bd.name || username, items }, 200, cors);
+}
+
+/* ---------- Scontorno con Cloudflare Images (BiRefNet) ---------- */
+
+// Riceve la foto (JPEG) e la restituisce in PNG con lo sfondo trasparente.
+async function cutout(request, env, cors) {
+  if (!env || !env.IMAGES) {
+    return json({ error: 'Scontorno non attivo: collega "Images" al worker (nome IMAGES).', code: 'nobinding' }, 501, cors);
+  }
+  const buf = await request.arrayBuffer();
+  if (!buf.byteLength) return json({ error: 'Foto mancante' }, 400, cors);
+  if (buf.byteLength > 12e6) return json({ error: 'Foto troppo grande' }, 413, cors);
+  const out = await env.IMAGES
+    .input(new Blob([buf]).stream())
+    .transform({ segment: 'foreground' })
+    .output({ format: 'image/png' });
+  const res = out.response();
+  return new Response(res.body, { status: 200, headers: { ...cors, 'Content-Type': 'image/png', 'Cache-Control': 'no-store' } });
 }

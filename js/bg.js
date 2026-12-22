@@ -2,7 +2,7 @@
 // Il modello (~45 MB) e il motore (~12 MB) si scaricano la prima volta;
 // poi il service worker li tiene in cache.
 
-import { localCutout } from './image.js';
+import { localCutout, cloudCutout } from './image.js';
 
 const LIB_URL = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
 let libPromise = null;
@@ -38,7 +38,10 @@ export async function preloadModel(onProgress) {
 // si usa lo scontorno leggero di cutout.js. Lo stesso se il modello non parte.
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-export async function removeBg(blob, onProgress) {
+export async function removeBg(blob, onProgress, { cloud = true } = {}) {
+  // Prima il ponte (modello BiRefNet di Cloudflare): veloce e preciso, il telefono non fa fatica.
+  const out = cloud ? await cloudCutout(blob) : null;
+  if (out) return out;
   if (isIOS) return localCutout(blob);
   try {
     const m = await lib();
