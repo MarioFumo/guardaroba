@@ -1,7 +1,7 @@
 {
-  "name": "Guardaroba",
-  "short_name": "Guardaroba",
-  "description": "Il tuo armadio digitale con l'AI",
+  "name": "Musa · Style is your magic",
+  "short_name": "Musa",
+  "description": "Style is your magic. Il tuo armadio digitale con l'AI: look, ispirazioni e shopping nel tuo stile.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

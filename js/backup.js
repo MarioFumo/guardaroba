@@ -33,12 +33,12 @@ export async function exportBackup(items) {
   const notes = await meta.get('styleNotes').catch(() => null);
   const wornLog = await worn.load().catch(() => []);
   const json = JSON.stringify({ app: 'guardaroba', format: 2, exportedAt: new Date().toISOString(), items: out, outfits, inspo, profile, notes, wornLog });
-  const name = `guardaroba-backup-${today()}.json`;
+  const name = `musa-backup-${today()}.json`;
   const file = new File([json], name, { type: 'application/json' });
 
   // Sul telefono il foglio "Condividi" permette di salvare in File / Drive.
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    await navigator.share({ files: [file], title: 'Backup Guardaroba' });
+    await navigator.share({ files: [file], title: 'Backup Musa' });
     return 'shared';
   }
   const url = URL.createObjectURL(file);
@@ -54,7 +54,7 @@ export async function exportBackup(items) {
 
 export async function importBackup(file, db) {
   const data = JSON.parse(await file.text());
-  if (data.app !== 'guardaroba' || !Array.isArray(data.items)) throw new Error('non è un backup di Guardaroba');
+  if (data.app !== 'guardaroba' || !Array.isArray(data.items)) throw new Error('non è un backup di Musa');
   let n = 0;
   for (const rec of data.items) {
     if (!rec.id || !rec.photo) continue;
