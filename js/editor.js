@@ -165,6 +165,59 @@ function paint(from, to) {
   render();
 }
 
+/* ---------- Lente d'ingrandimento ---------- */
+
+// Mentre passi il dito, in un angolo si vede ingrandita la zona sotto il dito,
+// con il cerchio del pennello: così si lavora di precisione.
+const LOUPE_ZOOM = 2.5;     // rispetto a quanto è ingrandita la foto sullo schermo
+let checker = null;
+
+function loupeBackground(g, size) {
+  const bg = $('e-stage').dataset.bg || 'check';
+  if (bg === 'check') {
+    if (!checker) {
+      const c = newCanvas(24, 24), cg = c.getContext('2d');
+      cg.fillStyle = '#fff'; cg.fillRect(0, 0, 24, 24);
+      cg.fillStyle = '#ffe3f0'; cg.fillRect(0, 0, 12, 12); cg.fillRect(12, 12, 12, 12);
+      checker = g.createPattern(c, 'repeat');
+    }
+    g.fillStyle = checker;
+  } else {
+    g.fillStyle = { dark: '#2b2230', green: '#19c37d', white: '#ffffff' }[bg] || '#fff';
+  }
+  g.fillRect(0, 0, size, size);
+}
+
+function showLoupe(p, screen) {
+  const lc = $('e-loupe');
+  const px = lc.getBoundingClientRect().width || 120;   // grandezza sullo schermo
+  const size = lc.width;
+  const k = size / px;                                    // pixel della lente per pixel di schermo
+  const zoom = tf.s * LOUPE_ZOOM;                         // pixel di schermo per pixel della foto
+  const half = px / 2 / zoom;                             // metà lato, in pixel della foto
+  const g = lc.getContext('2d');
+  loupeBackground(g, size);
+  g.imageSmoothingEnabled = zoom < 3;
+  g.drawImage(view, p[0] - half, p[1] - half, half * 2, half * 2, 0, 0, size, size);
+  // Cerchio del pennello e mirino al centro.
+  const r = brushRadius() * zoom * k;
+  g.lineWidth = 3;
+  g.strokeStyle = mode === 'erase' ? '#ff4f9a' : '#2fae7b';
+  g.beginPath(); g.arc(size / 2, size / 2, Math.max(4, r), 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.9)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(size / 2 - 10, size / 2); g.lineTo(size / 2 + 10, size / 2);
+  g.moveTo(size / 2, size / 2 - 10); g.lineTo(size / 2, size / 2 + 10);
+  g.stroke();
+  // Se il dito è nell'angolo della lente, la lente si sposta dall'altra parte.
+  const nearLeft = screen[0] < px + 40 && screen[1] < px + 40;
+  lc.classList.toggle('right', nearLeft);
+  lc.hidden = false;
+}
+
+function hideLoupe() { $('e-loupe').hidden = true; }
+
 function stageXY(e) {
   const r = $('e-stage').getBoundingClientRect();
   return [e.clientX - r.left, e.clientY - r.top];
@@ -185,6 +238,7 @@ function onDown(e) {
     const p = toCanvas(e);
     stroke = { last: p, moved: false };
     paint(p, p);
+    showLoupe(p, stageXY(e));
   } else if (pointers.size === 2) {
     // Secondo dito: era uno zoom, non una pennellata.
     if (stroke) {
@@ -192,6 +246,7 @@ function onDown(e) {
       if (snap) { ctx2d(mask).putImageData(snap, 0, 0); render(); }
       stroke = null;
     }
+    hideLoupe();
     startPinch();
   }
   e.preventDefault();
@@ -214,6 +269,7 @@ function onMove(e) {
     const p = toCanvas(e);
     paint(stroke.last, p);
     stroke.last = p;
+    showLoupe(p, stageXY(e));
   }
   e.preventDefault();
 }
@@ -221,7 +277,7 @@ function onMove(e) {
 function onUp(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
-  if (!pointers.size) stroke = null;
+  if (!pointers.size) { stroke = null; hideLoupe(); }
 }
 
 // Rotella del mouse (computer): zoom attorno al puntatore.
