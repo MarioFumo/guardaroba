@@ -1,7 +1,7 @@
 // Ritocco a mano dello scontorno: pennello "Cancella" / "Ripristina",
 // zoom con due dita, oppure "rifai" con l'AI o sul telefono per quel capo.
 import { $, toast, ask, openSheet, guards } from './ui.js';
-import { loadImage, drawScaled, toBlob, cropToContent, forAI, polygonPixels } from './image.js';
+import { loadImage, drawScaled, toBlob, cropToContent, forAI, polygonPixels, cloudCutout } from './image.js';
 import { analyze, settings as aiSettings } from './ai.js';
 import { removeBg } from './bg.js';
 import { smartMask } from './cutout.js';
@@ -295,10 +295,18 @@ function onWheel(e) {
 
 async function redoAI() {
   if (busy) return;
-  if (!aiSettings.getKey()) { toast('Prima aggiungi la chiave Gemini nelle impostazioni.'); return; }
   busy = true;
   setStatus("L'AI sta ritagliando di nuovo il capo…");
   try {
+    // Prima il modello professionale sul ponte; se non c'è, contorno di Gemini + colori.
+    const cloud = await cloudCutout(item.photo);
+    if (cloud) {
+      const img = await loadImage(cloud);
+      fillMask(g => maskFromAlpha(g, img));
+      setStatus('Fatto! Ritocca con il pennello se serve.', 'ok');
+      return;
+    }
+    if (!aiSettings.getKey()) throw new Error('Prima aggiungi la chiave Gemini nelle impostazioni.');
     const r = await analyze(await forAI(item.photo, 1280), { segment: true });
     const pts = polygonPixels(r.box, r.mask, W, H);
     const box = r.box ? [r.box[1] / 1000 * W, r.box[0] / 1000 * H, r.box[3] / 1000 * W, r.box[2] / 1000 * H] : null;
@@ -322,7 +330,7 @@ async function redoPhone() {
     const out = await removeBg(item.photo, (key, p) => {
       if (/fetch/.test(key) && p < 1) setStatus(`Scarico il modello (solo la prima volta): ${Math.round(p * 100)}%`);
       else setStatus('Scontorno sul telefono…');
-    });
+    }, { cloud: false });
     const img = await loadImage(out);
     fillMask(g => maskFromAlpha(g, img));
     setStatus('Fatto! Ritocca con il pennello se serve.', 'ok');

@@ -1,5 +1,6 @@
 // Utilità per le immagini: caricare, ridurre, ritagliare, convertire.
 import { smartMask } from './cutout.js';
+import { bridge } from './sources.js';
 
 export function loadImage(blob) {
   return new Promise((resolve, reject) => {
@@ -36,10 +37,58 @@ export function drawScaled(img, maxSide) {
   return c;
 }
 
-// Foto originale, ridotta e compressa in JPEG.
+// Foto originale, ridotta e compressa in JPEG. Le parti trasparenti (foto già scontornate
+// dal telefono) diventano bianche: su fondo bianco lo scontorno poi è perfetto.
 export async function shrinkPhoto(blob, maxSide = 1280) {
   const img = await loadImage(blob);
-  return toBlob(drawScaled(img, maxSide), 'image/jpeg', 0.85);
+  const src = drawScaled(img, maxSide);
+  const c = canvas(src.width, src.height);
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0);
+  return toBlob(c, 'image/jpeg', 0.85);
+}
+
+// Quanta parte dell'immagine è trasparente (0-1).
+function transparentShare(c) {
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+  let t = 0, n = 0;
+  for (let i = 3; i < d.length; i += 16) { n++; if (d[i] < 20) t++; }
+  return n ? t / n : 0;
+}
+
+/* ---------- Scontorno sul ponte (Cloudflare Images, modello BiRefNet) ---------- */
+
+const CLOUD_OFF = 'guardaroba.cloudCutoutOff';
+
+// PNG grande come la foto, con lo sfondo trasparente; null se il ponte non lo sa fare.
+export async function cloudCutout(blob) {
+  const base = bridge.get();
+  if (!base) return null;
+  try { if (Date.now() < Number(localStorage.getItem(CLOUD_OFF) || 0)) return null; } catch { /* ignora */ }
+  const pause = hours => { try { localStorage.setItem(CLOUD_OFF, String(Date.now() + hours * 3600e3)); } catch { /* ignora */ } };
+  try {
+    const jpg = await shrinkPhoto(blob, 1280);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    const res = await fetch(base + '/cutout', { method: 'POST', body: jpg, headers: { 'Content-Type': 'image/jpeg' }, signal: ctrl.signal });
+    clearTimeout(timer);
+    // Ponte vecchio o senza "Images": si riprova tra un po', intanto si scontorna sul telefono.
+    if (res.status === 501 || res.status === 404 || res.status === 405) { pause(6); return null; }
+    if (!res.ok) return null;
+    const png = await res.blob();
+    const c = drawScaled(await loadImage(png), 1280);
+    const share = transparentShare(c);
+    if (share < 0.02) { pause(6); return null; }      // nessuno sfondo tolto: il servizio non è attivo
+    if (share > 0.98) return null;                     // non ha trovato il capo
+    return toBlob(c, 'image/png');
+  } catch (err) {
+    // Ponte lento o irraggiungibile: per un'ora si scontorna sul telefono.
+    console.warn('Scontorno sul ponte non riuscito', err);
+    pause(1);
+    return null;
+  }
 }
 
 // Ritaglia un'immagine scontornata attorno al capo, con un po' di margine,
@@ -137,6 +186,28 @@ export function polygonPixels(box, mask, w, h) {
 // Scontorno a partire dal contorno dell'AI, corretto guardando i colori (cutout.js).
 // Funziona anche senza contorno: usa il riquadro, o in mancanza solo la foto.
 export async function cutoutFromPolygon(blob, box, mask) {
+  // Prima il modello professionale sul ponte; fuori dal riquadro dell'AI
+  // (es. la gruccia sopra il capo) si cancella tutto.
+  const cloud = await cloudCutout(blob);
+  if (cloud) {
+    const ci = await loadImage(cloud);
+    const c = drawScaled(ci, 1280);
+    if (box) {
+      const g = c.getContext('2d');
+      const W = c.width, H = c.height, pad = 0.03;
+      const x0 = Math.max(0, box[1] / 1000 - pad) * W, y0 = Math.max(0, box[0] / 1000 - pad) * H;
+      const x1 = Math.min(1, box[3] / 1000 + pad) * W, y1 = Math.min(1, box[2] / 1000 + pad) * H;
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, W, H);
+      g.rect(x0, y0, x1 - x0, y1 - y0);
+      g.clip('evenodd');
+      g.clearRect(0, 0, W, H);
+      g.restore();
+    }
+    const cut = await cropToContent(await toBlob(c, 'image/png'));
+    if (cut) return cut;
+  }
   const img = await loadImage(blob);
   const src = drawScaled(img, 1280);
   const W = src.width, H = src.height;
