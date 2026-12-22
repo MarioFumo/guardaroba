@@ -62,7 +62,8 @@ export function openSheet(sheet) {
   sheet.hidden = false;
   stack.push(sheet);
   document.body.classList.add('locked');
-  history.pushState({ sheet: stack.length }, '');
+  // Tiene anche la schermata attuale, così il tasto indietro sa dove tornare.
+  history.pushState({ ...(history.state || {}), sheet: stack.length }, '');
 }
 
 export function hideTop() {
@@ -87,7 +88,7 @@ window.addEventListener('popstate', async () => {
   if (skipGuard) { skipGuard = false; hideTop(); return; }
   const guard = guards.get(top);
   if (guard && !(await guard())) {
-    history.pushState({ sheet: stack.length }, '');
+    history.pushState({ ...(history.state || {}), sheet: stack.length }, '');
     return;
   }
   hideTop();
