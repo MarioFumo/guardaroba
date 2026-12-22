@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Guardaroba</title>
-<meta name="description" content="Il tuo armadio digitale: fotografa i vestiti, l'AI toglie lo sfondo e li cataloga.">
+<title>Musa · Style is your magic</title>
+<meta name="description" content="Musa · Style is your magic. Il tuo armadio digitale: l'AI cataloga i tuoi vestiti e crea i look per te.">
 <meta name="theme-color" content="#fff6fa">
 <meta name="color-scheme" content="only light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Guardaroba">
+<meta name="apple-mobile-web-app-title" content="Musa">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -23,12 +23,14 @@
 
 <!-- Barra superiore -->
 <header class="top">
-  <h1 id="title">Guardaroba</h1>
+  <h1 id="title">Musa</h1>
   <span id="count" class="count"></span>
   <button id="btn-settings" class="icon-btn" aria-label="Impostazioni">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
   </button>
 </header>
+
+<p id="tagline" class="tagline" style="margin:-4px 16px 4px;font:600 15px/1.2 var(--title);letter-spacing:.02em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">Style is your magic</p>
 
 <!-- Avviso installazione -->
 <div id="install-banner" class="banner" hidden></div>
@@ -364,7 +366,7 @@
         <ol>
           <li><b>Account professionale.</b> Nell'app Instagram: Profilo → ☰ → <i>Tipo di account e strumenti</i> → <i>Passa a un account professionale</i> → scegli <i>Creator</i>. È gratis e si può tornare indietro.</li>
           <li><b>Pagina Facebook.</b> In Instagram: <i>Modifica profilo</i> → <i>Pagina</i> → crea o collega una Pagina Facebook (anche vuota).</li>
-          <li><b>App di Meta.</b> Apri <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> (dal browser, meglio in modalità <i>Sito desktop</i>), accedi con Facebook, tocca <i>Crea app</i>, scegli <i>Altro</i> e poi il tipo <i>Business</i>. Dalle un nome qualsiasi (es. Guardaroba). Resta in modalità sviluppo: non serve nessuna revisione.</li>
+          <li><b>App di Meta.</b> Apri <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> (dal browser, meglio in modalità <i>Sito desktop</i>), accedi con Facebook, tocca <i>Crea app</i>, scegli <i>Altro</i> e poi il tipo <i>Business</i>. Dalle un nome qualsiasi (es. Musa). Resta in modalità sviluppo: non serve nessuna revisione.</li>
           <li><b>Token.</b> Apri <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer</a>, scegli la tua app in alto a destra, poi in <i>Autorizzazioni</i> aggiungi: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>instagram_basic</code>, <code>instagram_manage_insights</code>, <code>business_management</code>. Tocca <i>Generate Access Token</i> e conferma scegliendo la tua Pagina e il tuo Instagram.</li>
           <li><b>Rendilo lungo (60 giorni).</b> Tocca la ⓘ accanto al token → <i>Apri nello strumento token di accesso</i> → <i>Estendi token di accesso</i>. Copia il token nuovo (inizia con EAA) e incollalo qui sopra.</li>
         </ol>
@@ -387,7 +389,7 @@
       <h3>Zona pericolosa</h3>
       <button id="s-wipe" class="danger-btn">Cancella tutto l'armadio</button>
     </section>
-    <p class="hint center">Guardaroba · v<span id="s-version"></span></p>
+    <p class="hint center">Musa · Style is your magic ✨ · v<span id="s-version"></span></p>
   </div>
 </div>
 

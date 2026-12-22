@@ -1,6 +1,6 @@
 // Service worker: l'app si apre anche offline e il modello di scontorno
 // si scarica una volta sola.
-const VERSION = 'v2.6.0';
+const VERSION = 'v2.7.0';
 const APP_CACHE = `guardaroba-app-${VERSION}`;
 const CDN_CACHE = 'guardaroba-cdn-v1';
 const APP_FILES = [
@@ -33,7 +33,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
 
-  // Foto condivise da altre app (Android: Condividi → Guardaroba).
+  // Foto condivise da altre app (Android: Condividi → Musa).
   if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/share-target')) {
     e.respondWith(receiveShare(req));
     return;
