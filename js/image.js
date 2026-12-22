@@ -1,4 +1,5 @@
 // Utilità per le immagini: caricare, ridurre, ritagliare, convertire.
+import { smartMask } from './cutout.js';
 
 export function loadImage(blob) {
   return new Promise((resolve, reject) => {
@@ -110,60 +111,58 @@ function keepMainParts(data, w, h) {
   }
 }
 
-// Ritaglia la foto lungo il contorno indicato dall'AI (poligono normalizzato 0-1000).
-// box = [ymin, xmin, ymax, xmax]. Il contorno può essere espresso rispetto
-// all'intera immagine o rispetto al riquadro: si capisce da dove cadono i punti.
-// Punti del contorno dell'AI in pixel, per un'immagine larga w e alta h (o null).
+// Contorno dell'AI (poligono normalizzato 0-1000) in pixel, per un'immagine larga w e alta h.
+// box = [ymin, xmin, ymax, xmax]. I modelli non sono coerenti: alcuni danno i punti
+// come [x, y], altri come [y, x] (come il riquadro), altri ancora relativi al riquadro.
+// Si sceglie l'interpretazione che combacia meglio con il riquadro.
 export function polygonPixels(box, mask, w, h) {
   if (!mask || mask.length < 3) return null;
   let pts = mask;
   if (box) {
     const [y0, x0, y1, x1] = box;
-    const tol = 25;
-    const inside = mask.filter(([x, y]) => x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol).length;
-    if (inside / mask.length < 0.8) {
-      pts = mask.map(([x, y]) => [x0 + (x * (x1 - x0)) / 1000, y0 + (y * (y1 - y0)) / 1000]);
-    }
+    const swap = mask.map(([a, b]) => [b, a]);
+    const rel = m => m.map(([x, y]) => [x0 + (x * (x1 - x0)) / 1000, y0 + (y * (y1 - y0)) / 1000]);
+    const err = m => {
+      let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
+      for (const [x, y] of m) { ax = Math.min(ax, x); bx = Math.max(bx, x); ay = Math.min(ay, y); by = Math.max(by, y); }
+      return Math.abs(ax - x0) + Math.abs(bx - x1) + Math.abs(ay - y0) + Math.abs(by - y1);
+    };
+    const cands = [mask, swap, rel(mask), rel(swap)];
+    const errs = cands.map(err);
+    pts = cands[errs.indexOf(Math.min(...errs))];
   }
   return pts.map(([x, y]) => [(x / 1000) * w, (y / 1000) * h]);
 }
 
+// Scontorno a partire dal contorno dell'AI, corretto guardando i colori (cutout.js).
+// Funziona anche senza contorno: usa il riquadro, o in mancanza solo la foto.
 export async function cutoutFromPolygon(blob, box, mask) {
-  if (!mask || mask.length < 3) return null;
   const img = await loadImage(blob);
-  const w = img.naturalWidth, h = img.naturalHeight;
+  const src = drawScaled(img, 1280);
+  const W = src.width, H = src.height;
+  const pts = polygonPixels(box, mask, W, H);
+  const bx = box ? [box[1] / 1000 * W, box[0] / 1000 * H, box[3] / 1000 * W, box[2] / 1000 * H] : null;
+  const m = smartMask(src, pts, bx);
+  if (!m) return null;
+  const g = src.getContext('2d');
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(m, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  return cropToContent(await toBlob(src, 'image/png'));
+}
 
-  let pts = mask;
-  if (box) {
-    const [y0, x0, y1, x1] = box;
-    const tol = 25;
-    const inside = mask.filter(([x, y]) => x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol).length;
-    if (inside / mask.length < 0.8) {
-      // Punti relativi al riquadro: li riporta sull'immagine intera.
-      pts = mask.map(([x, y]) => [x0 + (x * (x1 - x0)) / 1000, y0 + (y * (y1 - y0)) / 1000]);
-    }
-  }
-  const px = pts.map(([x, y]) => [(x / 1000) * w, (y / 1000) * h]);
-
-  // Area del poligono: se è minuscola il contorno non è affidabile.
-  let area = 0;
-  for (let i = 0; i < px.length; i++) {
-    const [ax, ay] = px[i], [bx, by] = px[(i + 1) % px.length];
-    area += ax * by - bx * ay;
-  }
-  if (Math.abs(area) / 2 < w * h * 0.02) return null;
-
-  const c = canvas(w, h);
-  const ctx = c.getContext('2d');
-  ctx.beginPath();
-  px.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.save();
-  ctx.clip();
-  ctx.drawImage(img, 0, 0, w, h);
-  ctx.restore();
-  const png = await toBlob(c, 'image/png');
-  return cropToContent(png);
+// Scontorno solo sul telefono, senza AI: leggero, funziona anche su iPhone.
+// Restituisce un PNG grande come la foto (come la libreria di scontorno).
+export async function localCutout(blob) {
+  const img = await loadImage(blob);
+  const src = drawScaled(img, 1280);
+  const m = smartMask(src, null, null);
+  if (!m) throw new Error('Scontorno non riuscito');
+  const g = src.getContext('2d');
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(m, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  return toBlob(src, 'image/png');
 }
 
 // Versione su fondo bianco, piccola, da mandare all'AI.

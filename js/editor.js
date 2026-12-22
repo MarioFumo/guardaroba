@@ -4,6 +4,7 @@ import { $, toast, ask, openSheet, guards } from './ui.js';
 import { loadImage, drawScaled, toBlob, cropToContent, forAI, polygonPixels } from './image.js';
 import { analyze, settings as aiSettings } from './ai.js';
 import { removeBg } from './bg.js';
+import { smartMask } from './cutout.js';
 
 const WORK = 1024;        // lato lungo dell'immagine su cui si lavora
 const CUT_SIDE = 900;     // lato lungo usato da cropToContent per gli scontorni salvati
@@ -300,14 +301,11 @@ async function redoAI() {
   try {
     const r = await analyze(await forAI(item.photo, 1280), { segment: true });
     const pts = polygonPixels(r.box, r.mask, W, H);
-    if (!pts) throw new Error("L'AI non ha trovato il contorno: ritocca a mano.");
-    fillMask(g => {
-      g.fillStyle = '#fff';
-      g.beginPath();
-      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.closePath();
-      g.fill();
-    });
+    const box = r.box ? [r.box[1] / 1000 * W, r.box[0] / 1000 * H, r.box[3] / 1000 * W, r.box[2] / 1000 * H] : null;
+    // Il contorno dell'AI viene corretto guardando i colori della foto.
+    const m = smartMask(photo, pts, box);
+    if (!m) throw new Error("L'AI non ha trovato il contorno: ritocca a mano.");
+    fillMask(g => g.drawImage(m, 0, 0));
     setStatus('Fatto! Ritocca con il pennello se serve.', 'ok');
   } catch (err) {
     setStatus((err && err.message) || 'Non è riuscito.', 'err');
