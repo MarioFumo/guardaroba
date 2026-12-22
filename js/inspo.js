@@ -252,7 +252,9 @@ function openInspo(it) {
   const src = it.source;
   $('id-source').hidden = !src;
   if (src) {
-    $('id-source-text').textContent = `Da Pinterest · ${src.title || src.ref}`;
+    const isIg = src.type === 'instagram';
+    $('id-source-text').textContent = isIg ? `Da Instagram · @${src.ref}` : `Da Pinterest · ${src.title || src.ref}`;
+    $('id-source-link').textContent = isIg ? 'apri il post' : 'apri il pin';
     $('id-source-link').href = src.link || '#';
     $('id-source-link').hidden = !src.link;
   }
