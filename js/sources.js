@@ -4,6 +4,7 @@ import { $, el, toast, ask } from './ui.js';
 import { meta, newId } from './db.js';
 
 const BRIDGE_STORE = 'guardaroba.bridge';
+const DEFAULT_BRIDGE = 'https://guardaroba-ponte.mariodicevi93.workers.dev';
 const MAX_PER_SYNC = 12;          // nuove immagini per bacheca a ogni aggiornamento
 const AUTO_EVERY = 6 * 3600e3;    // aggiornamento automatico ogni 6 ore
 const MAX_SEEN = 600;
@@ -13,7 +14,8 @@ let addBlobs = null;              // funzione di inspo.js che salva le immagini
 let syncing = false;
 
 export const bridge = {
-  get() { try { return localStorage.getItem(BRIDGE_STORE) || ''; } catch { return ''; } },
+  // Di base il ponte già creato su Cloudflare: funziona per tutti senza inserirlo.
+  get() { try { return localStorage.getItem(BRIDGE_STORE) || DEFAULT_BRIDGE; } catch { return DEFAULT_BRIDGE; } },
   set(u) { try { localStorage.setItem(BRIDGE_STORE, u); } catch { /* ignora */ } },
 };
 

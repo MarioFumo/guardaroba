@@ -31,13 +31,14 @@ export function swatch(hex) {
 }
 
 // Dialog di conferma (alert/confirm non sono affidabili nelle app installate).
-export function ask(title, text, yesLabel = 'Conferma', danger = true) {
+export function ask(title, text, yesLabel = 'Conferma', danger = true, noLabel = 'Annulla') {
   return new Promise(resolve => {
     const d = $('dialog');
     $('dlg-title').textContent = title;
     $('dlg-text').textContent = text;
     const yes = $('dlg-yes'), no = $('dlg-no');
     yes.textContent = yesLabel;
+    no.textContent = noLabel;
     yes.className = danger ? 'pill danger' : 'pill';
     const done = v => {
       d.hidden = true;

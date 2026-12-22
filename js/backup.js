@@ -1,6 +1,7 @@
 // Backup in un unico file JSON (immagini incluse), da salvare in File, Drive, ecc.
 import { blobToDataURL, dataURLToBlob } from './image.js';
 import { outfitsDb, inspoDb, meta } from './db.js';
+import * as worn from './worn.js';
 
 const FIELDS = ['id', 'createdAt', 'updatedAt', 'name', 'category', 'colors', 'pattern', 'seasons',
   'formality', 'styles', 'notes', 'useCutout', 'needsReview', 'aiModel'];
@@ -30,7 +31,8 @@ export async function exportBackup(items) {
   }
   const profile = await meta.get('styleProfile').catch(() => null);
   const notes = await meta.get('styleNotes').catch(() => null);
-  const json = JSON.stringify({ app: 'guardaroba', format: 2, exportedAt: new Date().toISOString(), items: out, outfits, inspo, profile, notes });
+  const wornLog = await worn.load().catch(() => []);
+  const json = JSON.stringify({ app: 'guardaroba', format: 2, exportedAt: new Date().toISOString(), items: out, outfits, inspo, profile, notes, wornLog });
   const name = `guardaroba-backup-${today()}.json`;
   const file = new File([json], name, { type: 'application/json' });
 
@@ -75,5 +77,10 @@ export async function importBackup(file, db) {
   }
   if (data.profile) await meta.set('styleProfile', data.profile);
   if (data.notes) await meta.set('styleNotes', data.notes);
+  if (Array.isArray(data.wornLog)) {
+    const mine = await worn.load();
+    const have = new Set(mine.map(r => r.id));
+    await worn.replaceAll([...mine, ...data.wornLog.filter(r => r && !have.has(r.id))]);
+  }
   return n;
 }

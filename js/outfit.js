@@ -1,8 +1,9 @@
 // Schermata Outfit: l'AI combina i capi dell'armadio per un'occasione.
-import { $, el, chip, toast } from './ui.js';
+import { $, el, chip, toast, ask } from './ui.js';
 import { OCCASIONS, SEASONS, TONES, CATEGORIES, label, currentSeason } from './taxonomy.js';
 import { suggestOutfits, settings as aiSettings } from './ai.js';
 import { outfitsDb, meta, newId } from './db.js';
+import * as worn from './worn.js';
 
 // Nel collage: a sinistra i capi principali, a destra giacca, scarpe e accessori.
 const SIDE = new Set(['giacca', 'scarpe', 'borsa', 'cappello', 'accessorio', 'costume', 'altro']);
@@ -17,7 +18,10 @@ let results = [];               // ultimi outfit proposti
 let saved = [];                 // outfit salvati
 let missing = '';
 
-const sig = ids => [...ids].sort().join('+');
+const sig = worn.sig;
+const RECENT_OUTFIT_DAYS = 30;  // un completo indossato da meno di così non va riproposto
+const RECENT_ITEM_DAYS = 7;     // un capo indossato da meno di così si evita se possibile
+let tab = 'new';
 
 export function initOutfits(c) {
   ctx = c;
@@ -26,13 +30,15 @@ export function initOutfits(c) {
   $('o-more').addEventListener('click', () => generate(true));
   $('o-tab-new').addEventListener('click', () => showTab('new'));
   $('o-tab-saved').addEventListener('click', () => showTab('saved'));
+  $('o-tab-diary').addEventListener('click', () => showTab('diary'));
 }
 
 function showTab(t) {
-  $('o-tab-new').setAttribute('aria-selected', String(t === 'new'));
-  $('o-tab-saved').setAttribute('aria-selected', String(t === 'saved'));
-  $('o-new-pane').hidden = t !== 'new';
-  $('o-saved-pane').hidden = t !== 'saved';
+  tab = t;
+  for (const name of ['new', 'saved', 'diary']) {
+    $('o-tab-' + name).setAttribute('aria-selected', String(t === name));
+    $('o-' + name + '-pane').hidden = t !== name;
+  }
   window.scrollTo(0, 0);
 }
 
@@ -56,8 +62,10 @@ function setStatus(text, cls = '') {
 // Ridisegna tutto (chiamata quando si apre la schermata o cambia l'armadio).
 export async function showOutfits() {
   try { saved = (await outfitsDb.all()).sort((a, b) => b.createdAt - a.createdAt); } catch { saved = []; }
+  await worn.load();
   renderResults();
   renderSaved();
+  renderDiary();
 }
 
 // append = true: aggiunge altri look a quelli già proposti, senza ripeterli.
@@ -79,11 +87,17 @@ async function generate(append) {
     const profile = await meta.get('styleProfile');
     const notes = await meta.get('styleNotes');
     const p = profile || (notes ? { summary: notes, styles: [], colors: [], tips: [] } : null);
+    await worn.load();
+    const stats = worn.itemStats();
+    const recentOutfits = worn.all().filter(w => worn.daysSince(w.date) < RECENT_OUTFIT_DAYS);
     const r = await suggestOutfits({
       wardrobe: items.map(i => ({
         id: i.id, name: i.name, category: i.category, colors: i.colors, pattern: i.pattern,
         seasons: i.seasons, formality: i.formality, styles: i.styles,
+        wornDays: stats.has(i.id) ? worn.daysSince(stats.get(i.id).last) : null,
       })),
+      recentItemDays: RECENT_ITEM_DAYS,
+      wornOutfits: recentOutfits.map(w => ({ items: w.items, days: worn.daysSince(w.date) })),
       occasion: label(OCCASIONS, sel.occasion),
       season: label(SEASONS, sel.season),
       tone: label(TONES, sel.tone),
@@ -135,15 +149,39 @@ function collage(ids) {
     .sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));
   const main = its.filter(i => !SIDE.has(i.category));
   const side = its.filter(i => SIDE.has(i.category));
-  const piece = it => el('button', {
-    class: 'piece', type: 'button', 'aria-label': it.name || label(CATEGORIES, it.category),
-    onclick: () => ctx.openDetail(it.id),
-  }, [el('img', { src: ctx.urlFor(it), alt: '', loading: 'lazy' })]);
+  const stats = worn.itemStats();
+  const piece = it => {
+    const st = stats.get(it.id);
+    return el('button', {
+      class: 'piece', type: 'button', 'aria-label': it.name || label(CATEGORIES, it.category),
+      onclick: () => ctx.openDetail(it.id),
+    }, [
+      el('img', { src: ctx.urlFor(it), alt: '', loading: 'lazy' }),
+      st ? el('span', { class: 'piece-tag' + (worn.daysSince(st.last) < RECENT_ITEM_DAYS ? ' recent' : ''), text: worn.short(st.last) }) : null,
+    ]);
+  };
   const both = main.length && side.length;
   return el('div', { class: 'collage' + (both ? '' : ' one') }, [
     el('div', { class: 'col' }, (main.length ? main : side).map(piece)),
     both ? el('div', { class: 'col' }, side.map(piece)) : null,
   ]);
+}
+
+function hangerIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M10 6a2 2 0 1 1 2 2v2L3 16.5c-.8.6-.4 1.5.5 1.5h17c.9 0 1.3-.9.5-1.5L12 10');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
 }
 
 function card(o) {
@@ -152,15 +190,62 @@ function card(o) {
     class: 'heart', type: 'button', 'aria-pressed': savedOne ? 'true' : 'false',
     onclick: () => toggleSave(o),
   }, [heartIcon(!!savedOne), document.createTextNode(savedOne ? 'Salvato' : 'Salva')]);
+  const last = worn.outfitLast(o.items);
+  const today = last != null && worn.daysSince(last) === 0;
+  const wear = el('button', {
+    class: 'wear', type: 'button', 'aria-pressed': today ? 'true' : 'false',
+    onclick: () => markWorn(o),
+  }, [hangerIcon(), document.createTextNode(today ? 'Indossato oggi' : 'Indossato')]);
   return el('article', { class: 'outfit' }, [
+    last != null ? el('p', { class: 'worn-note' + (worn.daysSince(last) < RECENT_OUTFIT_DAYS ? ' recent' : ''), text: `Già indossato ${worn.ago(last)}` }) : null,
     collage(o.items),
     el('h3', { text: o.title }),
     o.why ? el('p', { text: o.why }) : null,
-    el('div', { class: 'row' }, [
-      el('span', { class: 'hint', text: `${label(OCCASIONS, o.occasion)} · ${label(SEASONS, o.season)}` }),
-      heart,
+    o.occasion ? el('p', { class: 'meta-line', text: `${label(OCCASIONS, o.occasion)} · ${label(SEASONS, o.season)}` }) : null,
+    el('div', { class: 'row actions' }, [wear, heart]),
+  ]);
+}
+
+// Segna il completo come indossato oggi (con conferma).
+async function markWorn(o) {
+  await worn.load();
+  if (worn.wornToday(o.items)) { toast('Questo look è già nel diario di oggi.'); return; }
+  const ok = await ask('Indossato oggi?', `Confermi di aver indossato oggi "${o.title || 'questo look'}"?`, 'Sì', false, 'No');
+  if (!ok) return;
+  try {
+    await worn.add({ items: o.items, title: o.title });
+    toast('Aggiunto al diario: lo trovi in "Diario"');
+  } catch {
+    toast('Non sono riuscito a salvarlo.');
+  }
+  await showOutfits();
+  ctx.onWorn?.();
+}
+
+function diaryCard(r) {
+  return el('article', { class: 'outfit' }, [
+    el('p', { class: 'diary-date', text: worn.dayLabel(r.date) }),
+    collage(r.items),
+    el('h3', { text: r.title || 'Look' }),
+    el('div', { class: 'row actions' }, [
+      el('button', { class: 'link-btn', type: 'button', onclick: () => unWorn(r) , text: 'Togli dal diario' }),
     ]),
   ]);
+}
+
+async function unWorn(r) {
+  const ok = await ask('Togliere dal diario?', `"${r.title || 'Questo look'}" del ${new Date(r.date).toLocaleDateString('it-IT')} verrà tolto dalla cronologia.`, 'Togli', true, 'Annulla');
+  if (!ok) return;
+  await worn.remove(r.id);
+  await showOutfits();
+  ctx.onWorn?.();
+}
+
+function renderDiary() {
+  const ids = new Set(ctx.getItems().map(i => i.id));
+  const list = worn.all().filter(r => r.items.some(id => ids.has(id)));
+  $('o-diary').replaceChildren(...list.map(diaryCard));
+  $('o-diary-empty').hidden = list.length > 0;
 }
 
 async function toggleSave(o) {
