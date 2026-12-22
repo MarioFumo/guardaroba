@@ -6,6 +6,20 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 const KEY_STORE = 'guardaroba.geminiKey';
 const MODELS_STORE = 'guardaroba.geminiModels';
 const LEVEL_STORE = 'guardaroba.aiLevel';
+const SPENT_STORE = 'guardaroba.geminiSpent';
+
+// Il limite giornaliero gratuito vale per singolo modello e si azzera a mezzanotte
+// (ora della California): i modelli esauriti oggi si saltano subito.
+const quotaDay = () => new Date().toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles' });
+function spentToday() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SPENT_STORE) || 'null');
+    return v && v.day === quotaDay() ? v.models : [];
+  } catch { return []; }
+}
+function markSpent(model) {
+  try { localStorage.setItem(SPENT_STORE, JSON.stringify({ day: quotaDay(), models: [...new Set([...spentToday(), model])] })); } catch { /* ignora */ }
+}
 
 export class AIError extends Error {
   constructor(message, kind) { super(message); this.kind = kind; }
@@ -50,6 +64,7 @@ async function call(path, key, body) {
       const retry = (json.error?.details || []).find(d => d.retryDelay)?.retryDelay;
       const err = new AIError('Limite gratuito raggiunto per ora.', 'quota');
       err.retryMs = retry ? parseFloat(retry) * 1000 : 0;
+      err.daily = /PerDay/i.test(JSON.stringify(json.error?.details || [])) || /per day/i.test(msg);
       throw err;
     }
     if (res.status === 404) throw new AIError(msg, 'model');
@@ -112,9 +127,14 @@ async function generate({ parts, schema, temperature = 0.2 }) {
   if (!key) throw new AIError('Manca la chiave API di Gemini.', 'nokey');
   let list = await models(key);
   let lastErr = null;
+  const spent = spentToday();
+  if (list.every(m => spent.includes(m))) {
+    throw new AIError("Hai finito le richieste gratuite di oggi: riprova domani (si azzerano verso le 9 del mattino).", 'quota');
+  }
 
   for (let i = 0; i < list.length; i++) {
     const model = list[i];
+    if (spent.includes(model)) continue;
     let waits = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
       const body = {
@@ -135,6 +155,8 @@ async function generate({ parts, schema, temperature = 0.2 }) {
         lastErr = err;
         if (err.kind === 'key' || err.kind === 'network' || err.kind === 'nokey') throw err;
         if (err.kind === 'quota') {
+          // Limite del giorno finito per questo modello: si passa al prossimo.
+          if (err.daily) { markSpent(model); break; }
           // Limite al minuto: aspetta quanto indica Google (fino a 3 volte), poi riprova.
           if (err.retryMs && err.retryMs <= 60000 && waits < 3) { waits++; await sleep(err.retryMs + 500); attempt--; continue; }
           break;
@@ -151,6 +173,9 @@ async function generate({ parts, schema, temperature = 0.2 }) {
         break;
       }
     }
+  }
+  if (lastErr && lastErr.daily && list.every(m => spentToday().includes(m))) {
+    throw new AIError("Hai finito le richieste gratuite di oggi: riprova domani (si azzerano verso le 9 del mattino).", 'quota');
   }
   throw lastErr || new AIError('Analisi non riuscita.', 'unknown');
 }
@@ -345,12 +370,12 @@ const OUTFIT_SCHEMA = {
 
 // Propone outfit usando SOLO i capi dell'armadio.
 // wardrobe: [{ id, name, category, colors, pattern, seasons, formality, styles }]
-export async function suggestOutfits({ wardrobe, occasion, season, tone, extra, profile, count = 3, avoid = [] }) {
+export async function suggestOutfits({ wardrobe, occasion, season, tone, extra, profile, count = 3, avoid = [], wornOutfits = [], recentItemDays = 7 }) {
   // Codici brevi (c1, c2...) al posto degli id lunghi: l'AI li ricopia senza errori.
   const code = new Map(wardrobe.map((it, i) => [`c${i + 1}`, it.id]));
   const codeOf = new Map(wardrobe.map((it, i) => [it.id, `c${i + 1}`]));
   const lines = wardrobe.map(it =>
-    `${codeOf.get(it.id)} | ${it.name || it.category} | ${it.category} | colori: ${(it.colors || []).join(', ') || '-'} | fantasia: ${it.pattern} | stagioni: ${(it.seasons || []).join(', ') || '-'} | eleganza ${it.formality}/5 | stili: ${(it.styles || []).join(', ') || '-'}`).join('\n');
+    `${codeOf.get(it.id)} | ${it.name || it.category} | ${it.category} | colori: ${(it.colors || []).join(', ') || '-'} | fantasia: ${it.pattern} | stagioni: ${(it.seasons || []).join(', ') || '-'} | eleganza ${it.formality}/5 | stili: ${(it.styles || []).join(', ') || '-'} | ${it.wornDays == null ? 'mai indossato' : it.wornDays === 0 ? 'indossato oggi' : `indossato ${it.wornDays} giorni fa`}`).join('\n');
   const profileText = profile && profile.summary
     ? `Profilo di stile della persona: ${profile.summary} Stili preferiti: ${profile.styles.join(', ')}. Colori preferiti: ${profile.colors.join(', ')}. Regole: ${profile.tips.join('; ')}.`
     : 'Nessun profilo di stile: scegli abbinamenti armoniosi e attuali.';
@@ -361,11 +386,13 @@ ${lines}
 Occasione: ${occasion}. Stagione: ${season}. Tono: ${tone}.
 ${extra ? `Richiesta della persona: ${extra}` : ''}
 ${profileText}
+${wornOutfits.length ? `Completi indossati di recente (NON riproporli, nemmeno quasi uguali): ${wornOutfits.map(w => `${w.items.map(id => codeOf.get(id)).filter(Boolean).join('+')} (${w.days} giorni fa)`).join(' ; ')}` : ''}
 ${avoid.length ? `Evita di riproporre esattamente queste combinazioni: ${avoid.map(a => a.map(id => codeOf.get(id)).filter(Boolean).join('+')).join(' ; ')}` : ''}
 Regole:
 - Ogni outfit deve essere completo e indossabile: una parte sopra e una sotto (oppure un vestito o un completo), più scarpe se ce ne sono nell'armadio. Aggiungi giacca, borsa, cappello o accessori quando ha senso.
 - Non mettere due capi della stessa categoria nello stesso outfit (tranne accessori).
 - Gli outfit devono essere davvero diversi tra loro: cambia il capo principale, i colori e il mood da un outfit all'altro.
+- La persona non vuole farsi vedere sempre con le stesse cose: evita i capi indossati negli ultimi ${recentItemDays} giorni (usali solo se non c'è alternativa o se li chiede lei) e dai precedenza ai capi mai indossati o messi da più tempo.
 - Rispetta stagione, occasione e tono. Colori e fantasie devono stare bene insieme.
 - items: i codici dei capi (es. "c3"), copiati dall'elenco.
 - title: nome breve e accattivante in italiano (max 5 parole).

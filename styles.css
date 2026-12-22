@@ -199,3 +199,18 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 .src-main .hint { font-size: 13px; }
 .add-src .text-in { flex: 1; }
 .add-src .pill { flex: none; }
+
+/* Indossato / Diario */
+.seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.outfit .actions { justify-content: flex-end; gap: 8px; padding: 0 2px 2px; }
+.outfit .meta-line { font-size: 13px; margin-bottom: 10px; }
+.wear { border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+.wear[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); }
+.worn-note { margin: 2px 6px 8px !important; font-size: 13px !important; font-weight: 700; color: var(--muted) !important; }
+.worn-note.recent { color: var(--accent) !important; }
+.diary-date { margin: 4px 6px 8px !important; font: italic 600 18px/1.2 var(--head); color: var(--ink) !important; }
+.piece { position: relative; }
+.piece-tag, .worn-pill { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--muted); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.piece-tag.recent, .worn-pill.recent { background: var(--accent-2); color: var(--accent); }
+.card .worn-pill { padding: 2px 8px; }
+.worn-line { margin: 8px 2px 0; }
