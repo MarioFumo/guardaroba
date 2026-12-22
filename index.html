@@ -119,7 +119,7 @@
     <button id="st-filter" class="link-btn" type="button" hidden></button>
   </section>
   <section class="pane">
-    <h2 class="pane-title small">Bacheche Pinterest</h2>
+    <h2 class="pane-title small">Pinterest e Instagram</h2>
     <div id="src-setup-box">
       <p class="hint">Collega le tue bacheche pubbliche di Pinterest: le idee nuove arrivano da sole. Serve prima il "ponte" gratuito (5 minuti, una volta sola).</p>
       <button id="src-setup" class="pill ghost" type="button">Imposta il ponte</button>
@@ -127,9 +127,10 @@
     <div id="src-controls" hidden>
       <div id="src-list" class="src-list"></div>
       <div class="row add-src">
-        <input id="src-link" class="text-in" inputmode="url" autocomplete="off" placeholder="Link della bacheca (pin.it/… o pinterest.com/nome/bacheca)">
+        <input id="src-link" class="text-in" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bacheca Pinterest (link) o pagina Instagram (@nome)">
         <button id="src-add" class="pill" type="button">Collega</button>
       </div>
+      <p class="hint src-help">Esempi: <b>pin.it/…</b> o <b>pinterest.com/nome/bacheca</b> per Pinterest · <b>@zara</b> o <b>instagram.com/zara</b> per Instagram (pagine professionali; prima collega Instagram in Impostazioni).</p>
       <button id="src-sync" class="link-btn" type="button">Cerca idee nuove ora</button>
     </div>
     <p id="src-status" class="status"></p>
@@ -347,6 +348,28 @@
       <label>Indirizzo del ponte<input id="s-bridge" inputmode="url" placeholder="https://guardaroba-ponte.nome.workers.dev" autocomplete="off" spellcheck="false"></label>
       <button id="s-bridge-save" class="pill" type="button">Salva e verifica</button>
       <p id="s-bridge-status" class="status"></p>
+    </section>
+
+    <section class="block">
+      <h3>Instagram</h3>
+      <p>Per seguire pagine Instagram (negozi, influencer, riviste) serve il tuo account Instagram <b>professionale</b> e un token gratuito di Meta. Il token resta solo su questo telefono e dura 60 giorni.</p>
+      <label>Token di accesso<input id="s-ig-token" type="password" placeholder="EAA…" autocomplete="off" spellcheck="false"></label>
+      <div class="row wrap">
+        <button id="s-ig-save" class="pill" type="button">Salva e verifica</button>
+        <button id="s-ig-remove" class="link-btn" type="button" hidden>Scollega Instagram</button>
+      </div>
+      <p id="s-ig-status" class="status"></p>
+      <details class="guide">
+        <summary>Come ottenere il token (10 minuti, una volta ogni 60 giorni)</summary>
+        <ol>
+          <li><b>Account professionale.</b> Nell'app Instagram: Profilo → ☰ → <i>Tipo di account e strumenti</i> → <i>Passa a un account professionale</i> → scegli <i>Creator</i>. È gratis e si può tornare indietro.</li>
+          <li><b>Pagina Facebook.</b> In Instagram: <i>Modifica profilo</i> → <i>Pagina</i> → crea o collega una Pagina Facebook (anche vuota).</li>
+          <li><b>App di Meta.</b> Apri <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> (dal browser, meglio in modalità <i>Sito desktop</i>), accedi con Facebook, tocca <i>Crea app</i>, scegli <i>Altro</i> e poi il tipo <i>Business</i>. Dalle un nome qualsiasi (es. Guardaroba). Resta in modalità sviluppo: non serve nessuna revisione.</li>
+          <li><b>Token.</b> Apri <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer</a>, scegli la tua app in alto a destra, poi in <i>Autorizzazioni</i> aggiungi: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>instagram_basic</code>, <code>instagram_manage_insights</code>, <code>business_management</code>. Tocca <i>Generate Access Token</i> e conferma scegliendo la tua Pagina e il tuo Instagram.</li>
+          <li><b>Rendilo lungo (60 giorni).</b> Tocca la ⓘ accanto al token → <i>Apri nello strumento token di accesso</i> → <i>Estendi token di accesso</i>. Copia il token nuovo (inizia con EAA) e incollalo qui sopra.</li>
+        </ol>
+        <p class="hint">La tua amica può usare il suo account con la stessa procedura, oppure puoi passarle il tuo token: legge solo le pagine pubbliche, ma trattalo come una password.</p>
+      </details>
     </section>
 
     <section class="block">
