@@ -112,6 +112,12 @@
       <p id="p-status" class="status"></p>
     </div>
   </section>
+  <section id="st-box" class="pane" hidden>
+    <h2 class="pane-title small">I tuoi stili</h2>
+    <p class="hint">L'AI raggruppa le ispirazioni per stile. Tocca una copertina per vederle, "Segui" per avere nello Shop le novità di quello stile.</p>
+    <div id="st-row" class="style-row"></div>
+    <button id="st-filter" class="link-btn" type="button" hidden></button>
+  </section>
   <section class="pane">
     <h2 class="pane-title small">Bacheche Pinterest</h2>
     <div id="src-setup-box">
@@ -132,6 +138,33 @@
     <h2 class="pane-title small">Ispirazioni</h2>
     <p id="i-hint" class="hint">Qui arrivano le idee dalle bacheche collegate. Puoi anche aggiungere foto o screenshot con il tasto +.</p>
     <div id="i-grid" class="grid"></div>
+  </section>
+</div>
+
+<!-- ===== Shop ===== -->
+<div id="view-shop" class="view" hidden>
+  <div class="seg seg2" role="tablist" aria-label="Shop">
+    <button id="sh-tab-for" class="seg-btn" role="tab" aria-selected="true" type="button">Per te ✨</button>
+    <button id="sh-tab-wish" class="seg-btn" role="tab" aria-selected="false" type="button">Desideri <span id="sh-wish-count"></span></button>
+  </div>
+  <section id="sh-for-pane" class="pane">
+    <h2 class="pane-title">Novità nel tuo stile</h2>
+    <p class="hint">Le ultime uscite che i negozi pubblicano sui loro profili Pinterest ufficiali, scelte dall'AI in base agli stili che segui. Tocca "Vedi" per aprire il prodotto.</p>
+    <p class="label">Negozi</p>
+    <div class="opts" id="sh-brands"></div>
+    <div class="row sh-bar">
+      <button id="sh-sync" class="pill" type="button">Cerca novità</button>
+      <span id="sh-last" class="hint"></span>
+    </div>
+    <p id="sh-status" class="status"></p>
+    <div class="chips sh-styles" id="sh-styles" hidden></div>
+    <p id="sh-empty" class="empty-small">Ancora niente qui: tocca "Cerca novità". Più ispirazioni salvi e più stili segui, più i consigli saranno precisi 💕</p>
+    <div id="sh-grid" class="products"></div>
+  </section>
+  <section id="sh-wish-pane" class="pane" hidden>
+    <h2 class="pane-title">I tuoi desideri</h2>
+    <p id="sh-wish-empty" class="hint">Tocca ♡ su un prodotto per salvarlo qui.</p>
+    <div id="sh-wish" class="products"></div>
   </section>
 </div>
 
@@ -157,6 +190,10 @@
   <button class="tab" data-view="inspo" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
     <span>Ispirazione</span>
+  </button>
+  <button class="tab" data-view="shop" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg>
+    <span>Shop</span>
   </button>
 </nav>
 
@@ -221,7 +258,7 @@
       <button id="e-phone" class="pill ghost" type="button">📱 Rifai sul telefono</button>
     </div>
     <p id="e-status" class="status"></p>
-    <div id="e-stage" class="e-stage"><div id="e-view" class="e-view"><canvas id="e-canvas"></canvas></div></div>
+    <div id="e-stage" class="e-stage"><div id="e-view" class="e-view"><canvas id="e-canvas"></canvas></div><canvas id="e-loupe" class="e-loupe" width="300" height="300" hidden></canvas></div>
     <p class="hint center">Con un dito passi il pennello · con due dita ingrandisci e sposti</p>
     <div class="e-tools">
       <div class="seg e-mode" role="tablist">
