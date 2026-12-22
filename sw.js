@@ -1,6 +1,6 @@
 // Service worker: l'app si apre anche offline e il modello di scontorno
 // si scarica una volta sola.
-const VERSION = 'v2.1.0';
+const VERSION = 'v2.2.0';
 const APP_CACHE = `guardaroba-app-${VERSION}`;
 const CDN_CACHE = 'guardaroba-cdn-v1';
 const APP_FILES = [

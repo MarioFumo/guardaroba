@@ -365,6 +365,7 @@ ${avoid.length ? `Evita di riproporre esattamente queste combinazioni: ${avoid.m
 Regole:
 - Ogni outfit deve essere completo e indossabile: una parte sopra e una sotto (oppure un vestito o un completo), più scarpe se ce ne sono nell'armadio. Aggiungi giacca, borsa, cappello o accessori quando ha senso.
 - Non mettere due capi della stessa categoria nello stesso outfit (tranne accessori).
+- Gli outfit devono essere davvero diversi tra loro: cambia il capo principale, i colori e il mood da un outfit all'altro.
 - Rispetta stagione, occasione e tono. Colori e fantasie devono stare bene insieme.
 - items: i codici dei capi (es. "c3"), copiati dall'elenco.
 - title: nome breve e accattivante in italiano (max 5 parole).

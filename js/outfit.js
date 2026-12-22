@@ -11,7 +11,8 @@ const UPPER = ['top', 'camicia', 'maglione', 'vestito', 'completo'];
 const LOWER = ['pantaloni', 'jeans', 'shorts', 'gonna', 'vestito', 'completo'];
 
 let ctx = null;                 // { getItems, urlFor, openDetail }
-const sel = { occasion: 'casual', season: currentSeason(), tone: 'normale' };
+const COUNTS = [['3', '3'], ['6', '6'], ['9', '9']];
+const sel = { occasion: 'casual', season: currentSeason(), tone: 'normale', count: '6' };
 let results = [];               // ultimi outfit proposti
 let saved = [];                 // outfit salvati
 let missing = '';
@@ -21,8 +22,21 @@ const sig = ids => [...ids].sort().join('+');
 export function initOutfits(c) {
   ctx = c;
   renderChoices();
-  $('o-go').addEventListener('click', generate);
+  $('o-go').addEventListener('click', () => generate(false));
+  $('o-more').addEventListener('click', () => generate(true));
+  $('o-tab-new').addEventListener('click', () => showTab('new'));
+  $('o-tab-saved').addEventListener('click', () => showTab('saved'));
 }
+
+function showTab(t) {
+  $('o-tab-new').setAttribute('aria-selected', String(t === 'new'));
+  $('o-tab-saved').setAttribute('aria-selected', String(t === 'saved'));
+  $('o-new-pane').hidden = t !== 'new';
+  $('o-saved-pane').hidden = t !== 'saved';
+  window.scrollTo(0, 0);
+}
+
+function goLabel() { return `Crea ${sel.count} look`; }
 
 function renderChoices() {
   const group = (id, list, key) => $(id).replaceChildren(...list.map(([k, name]) =>
@@ -30,6 +44,8 @@ function renderChoices() {
   group('o-occasion', OCCASIONS, 'occasion');
   group('o-season', SEASONS, 'season');
   group('o-tone', TONES, 'tone');
+  group('o-count', COUNTS, 'count');
+  if (!$('o-go').disabled) $('o-go').textContent = goLabel();
 }
 
 function setStatus(text, cls = '') {
@@ -44,7 +60,8 @@ export async function showOutfits() {
   renderSaved();
 }
 
-async function generate() {
+// append = true: aggiunge altri look a quelli già proposti, senza ripeterli.
+async function generate(append) {
   if (!aiSettings.getKey()) { toast('Prima aggiungi la chiave Gemini nelle impostazioni.'); return; }
   const items = ctx.getItems();
   const hasUpper = items.some(i => UPPER.includes(i.category));
@@ -53,9 +70,10 @@ async function generate() {
     setStatus("Per creare un outfit servono nell'armadio almeno un capo sopra e uno sotto (o un vestito) e qualche altro capo.", 'err');
     return;
   }
-  const btn = $('o-go');
-  btn.disabled = true;
-  btn.textContent = 'Sto creando gli outfit…';
+  const btn = append ? $('o-more') : $('o-go');
+  const before = btn.textContent;
+  $('o-go').disabled = $('o-more').disabled = true;
+  btn.textContent = 'Sto creando i look…';
   setStatus("L'AI sta abbinando i tuoi capi…");
   try {
     const profile = await meta.get('styleProfile');
@@ -71,17 +89,27 @@ async function generate() {
       tone: label(TONES, sel.tone),
       extra: $('o-extra').value.trim(),
       profile: p,
-      avoid: results.map(o => o.items),
+      count: Number(sel.count),
+      avoid: [...results, ...saved].map(o => o.items),
     });
-    results = r.outfits.map(o => ({ ...o, occasion: sel.occasion, season: sel.season, tone: sel.tone }));
-    missing = r.missing;
-    setStatus(results.length ? '' : "L'AI non è riuscita a creare outfit validi: riprova o aggiungi qualche capo.", results.length ? '' : 'err');
+    const seen = new Set((append ? results : []).map(o => sig(o.items)));
+    const fresh = r.outfits
+      .filter(o => !seen.has(sig(o.items)) && seen.add(sig(o.items)))
+      .map(o => ({ ...o, occasion: sel.occasion, season: sel.season, tone: sel.tone }));
+    results = append ? results.concat(fresh) : fresh;
+    missing = r.missing || missing;
+    if (!fresh.length) setStatus(append ? 'Nessun look nuovo: prova a cambiare occasione o tono.' : "L'AI non è riuscita a creare look validi: riprova o aggiungi qualche capo.", 'err');
+    else setStatus(append ? (fresh.length === 1 ? '1 look nuovo aggiunto.' : `${fresh.length} look nuovi aggiunti.`) : '');
     renderResults();
+    if (append && fresh.length) {
+      const cards = $('o-results').children;
+      cards[cards.length - fresh.length]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   } catch (err) {
-    setStatus((err && err.message) || 'Non sono riuscito a creare gli outfit.', 'err');
+    setStatus((err && err.message) || 'Non sono riuscito a creare i look.', 'err');
   } finally {
-    btn.disabled = false;
-    btn.textContent = results.length ? 'Crea altri 3 outfit' : 'Crea 3 outfit';
+    $('o-go').disabled = $('o-more').disabled = false;
+    btn.textContent = append ? before : goLabel();
   }
 }
 
@@ -140,13 +168,13 @@ async function toggleSave(o) {
   try {
     if (existing) {
       await outfitsDb.del(existing.id);
-      toast('Outfit tolto dai salvati');
+      toast('Look tolto dai salvati');
     } else {
       await outfitsDb.put({
         id: newId(), createdAt: Date.now(), title: o.title, why: o.why, items: o.items,
         occasion: o.occasion, season: o.season, tone: o.tone,
       });
-      toast('Outfit salvato');
+      toast('Look salvato: lo trovi in "Salvati"');
     }
   } catch (err) {
     toast('Non sono riuscito a salvare.');
@@ -156,6 +184,7 @@ async function toggleSave(o) {
 
 function renderResults() {
   $('o-results').replaceChildren(...results.map(card));
+  $('o-more').hidden = !results.length;
   $('o-missing').hidden = !missing;
   $('o-missing').textContent = missing ? `Consiglio: ${missing}` : '';
 }
@@ -166,4 +195,5 @@ function renderSaved() {
   const list = saved.filter(o => o.items.filter(id => ids.has(id)).length >= 2);
   $('o-saved').replaceChildren(...list.map(card));
   $('o-saved-empty').hidden = list.length > 0;
+  $('o-saved-count').textContent = list.length ? `· ${list.length}` : '';
 }

@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Guardaroba</title>
 <meta name="description" content="Il tuo armadio digitale: fotografa i vestiti, l'AI toglie lo sfondo e li cataloga.">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#fbf6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1417" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;1,6..96,500;1,6..96,600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -61,7 +62,11 @@
 
 <!-- ===== Outfit ===== -->
 <div id="view-outfit" class="view" hidden>
-  <section class="pane">
+  <div class="seg" role="tablist" aria-label="Outfit">
+    <button id="o-tab-new" class="seg-btn" role="tab" aria-selected="true" type="button">Crea look</button>
+    <button id="o-tab-saved" class="seg-btn" role="tab" aria-selected="false" type="button">Salvati <span id="o-saved-count"></span></button>
+  </div>
+  <section id="o-new-pane" class="pane">
     <h2 class="pane-title">Cosa mi metto?</h2>
     <p class="label">Occasione</p>
     <div class="opts" id="o-occasion"></div>
@@ -69,16 +74,19 @@
     <div class="opts" id="o-season"></div>
     <p class="label">Tono</p>
     <div class="opts" id="o-tone"></div>
+    <p class="label">Quanti look?</p>
+    <div class="opts" id="o-count"></div>
     <label class="label" for="o-extra">Vuoi aggiungere qualcosa?</label>
     <input id="o-extra" class="text-in" maxlength="200" placeholder="es. voglio usare la camicia a quadri, fa freddo">
-    <button id="o-go" class="big-btn accent" type="button">Crea 3 outfit</button>
+    <button id="o-go" class="big-btn accent" type="button">Crea 6 look</button>
     <p id="o-status" class="status"></p>
     <div id="o-results" class="outfits"></div>
     <p id="o-missing" class="tip" hidden></p>
+    <button id="o-more" class="big-btn ghost" type="button" hidden>Mostra altri look</button>
   </section>
-  <section class="pane">
-    <h2 class="pane-title small">Outfit salvati</h2>
-    <p id="o-saved-empty" class="hint">Tocca il cuore su un outfit per salvarlo qui.</p>
+  <section id="o-saved-pane" class="pane" hidden>
+    <h2 class="pane-title">I tuoi look</h2>
+    <p id="o-saved-empty" class="hint">Tocca "Salva" su un look per ritrovarlo qui.</p>
     <div id="o-saved" class="outfits"></div>
   </section>
 </div>
