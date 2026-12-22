@@ -283,9 +283,14 @@ const INSPO_SCHEMA = {
     colors: { type: 'ARRAY', items: { type: 'STRING', enum: keys(COLORS) } },
     formality: { type: 'INTEGER' },
     pieces: { type: 'ARRAY', items: { type: 'STRING' } },
+    aesthetic: { type: 'STRING' },
   },
-  required: ['description', 'styles', 'colors', 'formality', 'pieces'],
+  required: ['description', 'styles', 'colors', 'formality', 'pieces', 'aesthetic'],
 };
+
+// Nomi di stile riconoscibili (estetiche): l'AI sceglie tra questi o ne propone uno simile.
+export const AESTHETICS = ['Old money', 'Clean girl', 'Coquette', 'Y2K', 'Streetwear', 'Minimal', 'Boho', 'Romantico',
+  'Chic parigino', 'Preppy', 'Sporty', 'Grunge', 'Glam', 'Casual chic', 'Office', 'Vintage', 'Cottagecore', 'Mob wife', 'Scandi', 'Western'];
 
 // Descrive il look di una foto di ispirazione (screenshot da Pinterest, Instagram...).
 export async function analyzeInspiration(imageB64) {
@@ -297,6 +302,7 @@ Descrivi il look in JSON:
 - colors: 1-4 colori principali tra ${keys(COLORS).join(', ')}.
 - formality: da 1 (molto casual) a 5 (molto elegante).
 - pieces: i capi chiave visibili, in italiano, brevi (es. "blazer oversize beige", "jeans a gamba larga").
+- aesthetic: il nome dello stile/estetica del look, preferibilmente uno tra ${AESTHETICS.join(', ')}; se nessuno va bene, un nome breve simile (max 3 parole).
 Rispondi solo con il JSON.` }],
     schema: INSPO_SCHEMA,
   });
@@ -307,7 +313,16 @@ Rispondi solo con il JSON.` }],
     colors: pickMany(data.colors, keys(COLORS), 4),
     formality: Number.isFinite(f) ? Math.min(5, Math.max(1, f)) : 3,
     pieces: (Array.isArray(data.pieces) ? data.pieces : []).map(p => str(p, 60)).filter(Boolean).slice(0, 8),
+    aesthetic: niceAesthetic(data.aesthetic),
   };
+}
+
+// "old MONEY" -> "Old money"; se è uno di quelli noti usa la grafia standard.
+export function niceAesthetic(v) {
+  const s = str(v, 30).replace(/[#_]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  const known = AESTHETICS.find(a => a.toLowerCase() === s.toLowerCase());
+  return known || s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
 const PROFILE_SCHEMA = {
@@ -411,4 +426,87 @@ Rispondi solo con il JSON.` }],
     }))
     .filter(o => o.items.length >= 2);
   return { outfits, missing: str(data.missing, 240) };
+}
+
+/* ---------- Negozi: novità che corrispondono al tuo stile ---------- */
+
+const SHOP_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    products: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          i: { type: 'INTEGER' },
+          is_product: { type: 'BOOLEAN' },
+          name: { type: 'STRING' },
+          category: { type: 'STRING', enum: keys(CATEGORIES) },
+          aesthetic: { type: 'STRING' },
+          match: { type: 'INTEGER' },
+          why: { type: 'STRING' },
+        },
+        required: ['i', 'is_product', 'name', 'match', 'why'],
+      },
+    },
+  },
+  required: ['products'],
+};
+
+// images: [{ b64, brand, title }]. Dice quali prodotti piacerebbero alla persona.
+export async function matchProducts({ images, profile, followed, wardrobe }) {
+  const parts = [];
+  images.forEach((im, i) => {
+    parts.push({ text: `Foto ${i} · ${im.brand}${im.title ? ' · ' + im.title.slice(0, 120) : ''}` });
+    parts.push(imagePart(im.b64));
+  });
+  const prof = profile && profile.summary ? `Profilo di stile: ${profile.summary} Stili: ${(profile.styles || []).join(', ')}. Colori: ${(profile.colors || []).join(', ')}.` : '';
+  parts.push({ text: `Sei una personal shopper. Le foto sono novità pubblicate dai negozi.
+${prof}
+Stili/estetiche che la persona segue: ${followed.length ? followed.join(', ') : 'non indicati (usa il profilo)'}.
+Cosa ha già nell'armadio (categoria: quanti): ${wardrobe || 'non noto'}.
+Per OGNI foto (i = numero della foto) rispondi:
+- is_product: true se mostra un capo o accessorio acquistabile (anche indossato da una modella); false per decorazioni, casa, cibo, immagini senza moda.
+- name: nome breve in italiano del capo principale (max 5 parole, es. "Blazer doppiopetto beige").
+- category: la categoria del capo principale.
+- aesthetic: lo stile a cui appartiene (preferisci uno di quelli seguiti, se adatto).
+- match: da 0 a 100, quanto piacerebbe alla persona e quanto si abbina al suo stile. Sii severa: sopra 70 solo se è proprio nel suo stile. Dai un punto in più se completa l'armadio (categoria che le manca).
+- why: 1 frase breve in italiano, in seconda persona, sul perché le sta bene o cosa ci abbinerebbe.
+Rispondi solo con il JSON.` });
+  const { data } = await generate({ parts, schema: SHOP_SCHEMA, temperature: 0.3 });
+  return (Array.isArray(data.products) ? data.products : []).map(p => ({
+    i: parseInt(p.i, 10),
+    isProduct: p.is_product !== false,
+    name: str(p.name, 60),
+    category: pick(p.category, keys(CATEGORIES), 'altro'),
+    aesthetic: niceAesthetic(p.aesthetic),
+    match: Math.max(0, Math.min(100, parseInt(p.match, 10) || 0)),
+    why: str(p.why, 200),
+  })).filter(p => Number.isFinite(p.i));
+}
+
+const PAIR_SCHEMA = {
+  type: 'OBJECT',
+  properties: { items: { type: 'ARRAY', items: { type: 'STRING' } }, tip: { type: 'STRING' } },
+  required: ['items', 'tip'],
+};
+
+// Come abbinare un capo visto in negozio con quello che c'è già nell'armadio.
+export async function pairWithWardrobe({ b64, name, wardrobe }) {
+  const code = new Map(wardrobe.map((it, i) => [`c${i + 1}`, it.id]));
+  const lines = wardrobe.map((it, i) => `c${i + 1} | ${it.name || it.category} | ${it.category} | colori: ${(it.colors || []).join(', ')}`).join('\n');
+  const { data } = await generate({
+    parts: [imagePart(b64), { text: `Sei una stylist. La persona sta pensando di comprare questo capo: ${name}.
+Ecco il suo armadio (codice | nome | categoria | colori):
+${lines}
+Scegli 2-4 capi del SUO armadio con cui abbinarlo per un look completo (items = codici, es. "c3").
+tip: 1-2 frasi in italiano, in seconda persona, su come indossarlo e per quale occasione.
+Rispondi solo con il JSON.` }],
+    schema: PAIR_SCHEMA,
+    temperature: 0.6,
+  });
+  return {
+    items: [...new Set((data.items || []).map(c => code.get(String(c).trim().toLowerCase())).filter(Boolean))],
+    tip: str(data.tip, 300),
+  };
 }
