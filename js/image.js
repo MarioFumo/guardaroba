@@ -75,12 +75,12 @@ export async function cloudCutout(blob) {
     const res = await fetch(base + '/cutout', { method: 'POST', body: jpg, headers: { 'Content-Type': 'image/jpeg' }, signal: ctrl.signal });
     clearTimeout(timer);
     // Ponte vecchio o senza "Images": si riprova tra un po', intanto si scontorna sul telefono.
-    if (res.status === 501 || res.status === 404 || res.status === 405) { pause(6); return null; }
+    if (res.status === 501 || res.status === 404 || res.status === 405) { pause(0.25); return null; }
     if (!res.ok) return null;
     const png = await res.blob();
     const c = drawScaled(await loadImage(png), 1280);
     const share = transparentShare(c);
-    if (share < 0.02) { pause(6); return null; }      // nessuno sfondo tolto: il servizio non è attivo
+    if (share < 0.02) { pause(0.25); return null; }   // nessuno sfondo tolto: il servizio non è attivo
     if (share > 0.98) return null;                     // non ha trovato il capo
     return toBlob(c, 'image/png');
   } catch (err) {
