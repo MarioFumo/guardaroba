@@ -1,0 +1,24 @@
+/* Musa · aggiunte v2.8: Ricrea il look, negozi da Instagram, avvisi. */
+/* Ricrea il look: cosa hai e cosa ti manca */
+#id-recreate { display: block; margin: 12px auto 4px; }
+.rec { margin-top: 10px; background: var(--hero); border-radius: 22px; padding: 12px; }
+.rec-sum { margin: 0 4px 10px; font: 700 16px/1.3 var(--title); }
+.rec-piece { background: color-mix(in srgb, var(--surface) 85%, transparent); border-radius: 16px; padding: 10px; margin-bottom: 8px; }
+.rec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rec-head b { font: 700 15px/1.25 var(--title); }
+.rec-tag { flex: none; font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: #dff6ec; color: var(--ok); }
+.rec-tag.miss { background: var(--accent-2); color: var(--accent); }
+.rec-have { display: flex; gap: 6px; margin-top: 8px; }
+.rec-shops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rec-shops a { font-size: 13px; font-weight: 700; text-decoration: none; padding: 5px 11px; border-radius: 999px; background: var(--grad); color: #fff; }
+.rec-tip { margin: 6px 4px 2px; font-size: 14px; }
+.rec .link-btn { display: block; margin: 0 auto; }
+
+/* Shop: negozi da Instagram e avvisi */
+.sh-ig { margin-top: 10px; }
+.sh-ig-list { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; }
+.sh-ig-item { display: inline-flex; align-items: center; }
+.sh-ig-item .link-btn { min-height: 32px; font-size: 13px; }
+#sh-notify { margin-top: 4px; }
+.tab { position: relative; }
+.tab.has-news::after { content: ""; position: absolute; top: 8px; left: calc(50% + 14px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; }

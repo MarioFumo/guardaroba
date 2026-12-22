@@ -1,10 +1,10 @@
 // Service worker: l'app si apre anche offline e il modello di scontorno
 // si scarica una volta sola.
-const VERSION = 'v2.7.0';
+const VERSION = 'v2.8.0';
 const APP_CACHE = `guardaroba-app-${VERSION}`;
 const CDN_CACHE = 'guardaroba-cdn-v1';
 const APP_FILES = [
-  './', 'index.html', 'styles.css', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'extra.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/taxonomy.js', 'js/image.js', 'js/bg.js', 'js/ai.js', 'js/backup.js',
   'js/ui.js', 'js/outfit.js', 'js/inspo.js', 'js/sources.js', 'js/worn.js', 'js/editor.js', 'js/shop.js',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
@@ -26,6 +26,17 @@ self.addEventListener('activate', e => {
       if (k.startsWith('guardaroba-app-') && k !== APP_CACHE) await caches.delete(k);
     }
     await self.clients.claim();
+  })());
+});
+
+// Tocco su un avviso: apre (o riporta in primo piano) Musa sullo Shop.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { if ('focus' in w) { await w.focus(); if ('navigate' in w) w.navigate(url).catch(() => {}); return; } }
+    await self.clients.openWindow(url);
   })());
 });
 

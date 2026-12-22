@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="extra.css">
 </head>
 <body>
 
@@ -152,13 +153,19 @@
   </div>
   <section id="sh-for-pane" class="pane">
     <h2 class="pane-title">Novità nel tuo stile</h2>
-    <p class="hint">Le ultime uscite che i negozi pubblicano sui loro profili Pinterest ufficiali, scelte dall'AI in base agli stili che segui. Tocca "Vedi" per aprire il prodotto.</p>
+    <p class="hint">Le ultime uscite che i negozi pubblicano sui loro profili ufficiali (Pinterest e Instagram), scelte dall'AI in base agli stili che segui. Quando esce qualcosa che fa per te, te lo dico appena apri Musa. Tocca "Vedi" per aprire il prodotto.</p>
     <p class="label">Negozi</p>
     <div class="opts" id="sh-brands"></div>
+    <div class="row add-src sh-ig">
+      <input id="sh-ig-name" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Un tuo negozio preferito su Instagram, es. @pullandbear">
+      <button id="sh-ig-add" class="pill ghost" type="button">Aggiungi</button>
+    </div>
+    <p id="sh-ig-list" class="hint sh-ig-list" hidden></p>
     <div class="row sh-bar">
       <button id="sh-sync" class="pill" type="button">Cerca novità</button>
       <span id="sh-last" class="hint"></span>
     </div>
+    <button id="sh-notify" class="link-btn" type="button" hidden>🔔 Avvisami delle novità</button>
     <p id="sh-status" class="status"></p>
     <div class="chips sh-styles" id="sh-styles" hidden></div>
     <p id="sh-empty" class="empty-small">Ancora niente qui: tocca "Cerca novità". Più ispirazioni salvi e più stili segui, più i consigli saranno precisi 💕</p>
@@ -300,6 +307,8 @@
     <p id="id-desc"></p>
     <div class="opts" id="id-tags"></div>
     <p id="id-pieces" class="hint"></p>
+    <button id="id-recreate" class="pill" type="button">✨ Ricrea questo look</button>
+    <div id="id-rec" class="rec" hidden></div>
     <p id="id-source" class="hint" hidden><span id="id-source-text"></span> · <a id="id-source-link" href="#" target="_blank" rel="noopener">apri il pin</a></p>
     <button id="id-retry" class="pill ghost" type="button">Rianalizza con l'AI</button>
     <button id="id-delete" class="danger-btn" type="button">Elimina questa ispirazione</button>
