@@ -2,10 +2,11 @@
 // Instagram...) e profilo di stile che l'AI ne ricava.
 import { $, el, toast, openSheet, ask, swatch } from './ui.js';
 import { inspoDb, meta, newId } from './db.js';
-import { analyzeInspiration, buildStyleProfile, settings as aiSettings } from './ai.js';
+import { analyzeInspiration, buildStyleProfile, recreateLook, settings as aiSettings } from './ai.js';
 import { shrinkPhoto, forAI } from './image.js';
 import { STYLES, COLORS, label } from './taxonomy.js';
 import { initSources, syncAll } from './sources.js';
+import { shopBrands, appCtx } from './shop.js';
 
 let list = [];
 const urls = new Map();
@@ -28,6 +29,7 @@ function urlFor(it) {
 }
 
 export async function initInspo() {
+  $('id-recreate').addEventListener('click', recreateCurrent);
   try { $('p-notes').value = (await meta.get('styleNotes')) || ''; } catch { /* ignora */ }
   try { follow = (await meta.get('followStyles')) || {}; } catch { /* ignora */ }
   $('p-notes').addEventListener('input', () => {
@@ -240,6 +242,7 @@ function renderGrid() {
 }
 
 function openInspo(it) {
+  it = list.find(x => x.id === it.id) || it;
   current = it;
   $('id-img').src = urlFor(it);
   $('id-desc').textContent = it.failed ? "L'AI non è riuscita ad analizzare questa foto." : it.description || '';
@@ -258,7 +261,80 @@ function openInspo(it) {
     $('id-source-link').href = src.link || '#';
     $('id-source-link').hidden = !src.link;
   }
+  renderRecreate(it);
   openSheet($('inspo-detail'));
+}
+
+/* ---------- Ricrea il look: cosa hai già e cosa ti manca ---------- */
+
+async function recreateCurrent() {
+  const it = current;
+  if (!it) return;
+  if (!aiSettings.getKey()) { toast('Serve la chiave Gemini (Impostazioni).'); return; }
+  const items = appCtx().getItems();
+  const btn = $('id-recreate');
+  btn.disabled = true;
+  btn.textContent = 'Guardo nel tuo armadio…';
+  try {
+    const r = await recreateLook({
+      b64: await forAI(it.photo, 640), description: it.description, pieces: it.pieces,
+      wardrobe: items.map(i => ({ id: i.id, name: i.name, category: i.category, colors: i.colors })),
+    });
+    const fresh = (await inspoDb.get(it.id)) || it;
+    const next = { ...fresh, recreate: { ...r, at: Date.now(), n: items.length } };
+    await inspoDb.put(next);
+    const i = list.findIndex(x => x.id === it.id);
+    if (i >= 0) list[i] = next;
+    renderGrid();
+    if (current && current.id === it.id) { current = next; renderRecreate(next); }
+  } catch (err) {
+    toast((err && err.message) || 'Non ci sono riuscita, riprova.', 5000);
+  } finally {
+    btn.disabled = false;
+    if (current) renderRecreate(current);
+  }
+}
+
+async function renderRecreate(it) {
+  const box = $('id-rec');
+  const r = it.recreate;
+  const btn = $('id-recreate');
+  btn.hidden = !!r;
+  btn.textContent = '✨ Ricrea questo look';
+  if (!r) { box.hidden = true; box.replaceChildren(); return; }
+  const items = appCtx().getItems();
+  const byId = new Map(items.map(i => [i.id, i]));
+  const shops = await shopBrands().catch(() => []);
+  const pieces = r.pieces.map(p => ({ ...p, have: p.have.filter(id => byId.has(id)) }));
+  const got = pieces.filter(p => p.have.length).length;
+  const miss = pieces.length - got;
+  const sum = !pieces.length ? "Non sono riuscita a capire i capi di questo look."
+    : !miss ? `Hai già tutto per questo look! 🎉`
+    : got ? `Hai già ${got} ${got === 1 ? 'capo' : 'capi'} su ${pieces.length}: ti ${miss === 1 ? 'manca' : 'mancano'} ${miss} 🛍️`
+    : `Per questo look ti ${miss === 1 ? 'manca' : 'mancano'} ${miss} ${miss === 1 ? 'capo' : 'capi'} 🛍️`;
+  box.replaceChildren(
+    el('p', { class: 'rec-sum', text: sum }),
+    ...pieces.map(p => el('div', { class: 'rec-piece' }, [
+      el('div', { class: 'rec-head' }, [
+        el('b', { text: p.piece }),
+        el('span', { class: 'rec-tag' + (p.have.length ? '' : ' miss'), text: p.have.length ? "Ce l'hai ✓" : 'Ti manca' }),
+      ]),
+      p.have.length
+        ? el('div', { class: 'rec-have' }, p.have.map(id => byId.get(id)).map(x => el('button', {
+          class: 'pair-piece', type: 'button', 'aria-label': x.name || 'Capo',
+          onclick: () => appCtx().openDetail && appCtx().openDetail(x.id),
+        }, [el('img', { src: appCtx().urlFor ? appCtx().urlFor(x) : '', alt: '' })])))
+        : el('div', { class: 'rec-shops' }, (shops.length ? shops : [{ name: 'Google', search: s => `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(s)}` }])
+          .map(b => el('a', { href: b.search(p.buy), target: '_blank', rel: 'noopener', text: b.name }))),
+    ])),
+    r.tip ? el('p', { class: 'rec-tip', text: r.tip }) : null,
+    el('button', {
+      class: 'link-btn', type: 'button',
+      text: r.n !== items.length ? "↻ Rifai con l'armadio di oggi" : '↻ Rifai',
+      onclick: () => { btn.hidden = false; recreateCurrent(); },
+    }),
+  );
+  box.hidden = false;
 }
 
 async function deleteCurrent() {

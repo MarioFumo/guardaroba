@@ -510,3 +510,58 @@ Rispondi solo con il JSON.` }],
     tip: str(data.tip, 300),
   };
 }
+
+const RECREATE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    pieces: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          piece: { type: 'STRING' },
+          category: { type: 'STRING', enum: keys(CATEGORIES) },
+          have: { type: 'ARRAY', items: { type: 'STRING' } },
+          buy: { type: 'STRING' },
+        },
+        required: ['piece', 'category', 'have', 'buy'],
+      },
+    },
+    tip: { type: 'STRING' },
+  },
+  required: ['pieces', 'tip'],
+};
+
+// Per un look di ispirazione: cosa c'è già nell'armadio e cosa manca da comprare.
+export async function recreateLook({ b64, description, pieces, wardrobe }) {
+  const code = new Map(wardrobe.map((it, i) => [`c${i + 1}`, it.id]));
+  const lines = wardrobe.map((it, i) => `c${i + 1} | ${it.name || it.category} | ${it.category} | colori: ${(it.colors || []).join(', ')}`).join('\n');
+  const { data } = await generate({
+    parts: [imagePart(b64), { text: `Sei una stylist e personal shopper. La foto è un look di ispirazione che la persona vuole ricreare.
+${description ? 'Descrizione del look: ' + description : ''}
+${pieces && pieces.length ? 'Capi chiave: ' + pieces.join(', ') : ''}
+Ecco il suo armadio (codice | nome | categoria | colori):
+${lines || '(armadio vuoto)'}
+Per OGNI capo o accessorio importante del look (da 3 a 6, nell'ordine: sopra, sotto, scarpe, poi il resto):
+- piece: nome breve in italiano (es. "t-shirt cropped bianca").
+- category: la categoria del capo.
+- have: i codici dei capi del SUO armadio che lo sostituiscono bene (stesso tipo di capo e colore simile), al massimo 2; lista vuota se non ha niente di adatto. Sii onesta: non forzare abbinamenti sbagliati.
+- buy: se have è vuoto, cosa cercare in negozio in 2-5 parole (es. "t-shirt cropped bianca"); altrimenti "".
+tip: 1-2 frasi in italiano, in seconda persona, su come ricreare il look con quello che ha e cosa comprare per primo.
+Rispondi solo con il JSON.` }],
+    schema: RECREATE_SCHEMA,
+    temperature: 0.3,
+  });
+  return {
+    pieces: (Array.isArray(data.pieces) ? data.pieces : []).slice(0, 6).map(p => {
+      const have = [...new Set((p.have || []).map(c => code.get(String(c).trim().toLowerCase())).filter(Boolean))].slice(0, 2);
+      return {
+        piece: str(p.piece, 60),
+        category: pick(p.category, keys(CATEGORIES), 'altro'),
+        have,
+        buy: have.length ? '' : (str(p.buy, 60) || str(p.piece, 60)),
+      };
+    }).filter(p => p.piece),
+    tip: str(data.tip, 300),
+  };
+}

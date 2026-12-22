@@ -1,11 +1,11 @@
-// Schermata Shop: le novità che i negozi pubblicano sui loro profili Pinterest
-// ufficiali, filtrate dall'AI in base agli stili che segui. Poi compri tu.
+// Schermata Shop: le novità che i negozi pubblicano sui loro profili ufficiali
+// (Pinterest e Instagram), filtrate dall'AI in base agli stili che segui. Poi compri tu.
 import { $, el, toast, chip } from './ui.js';
 import { meta } from './db.js';
 import { CATEGORIES, label } from './taxonomy.js';
 import { matchProducts, pairWithWardrobe, settings as aiSettings } from './ai.js';
 import { forAI } from './image.js';
-import { call, bridge } from './sources.js';
+import { call, bridge, ig, igUsername } from './sources.js';
 import { followedStyles } from './inspo.js';
 
 const q = s => encodeURIComponent(s);
@@ -17,24 +17,43 @@ export const BRANDS = [
   { id: 'mango', name: 'Mango', feed: 'mangofashion/feed', search: s => google('Mango', s) },
   { id: 'asos', name: 'ASOS', feed: 'asos/feed', search: s => google('ASOS', s) },
   { id: 'zalando', name: 'Zalando', feed: 'zalando/feed', search: s => google('Zalando', s) },
+  { id: 'shein', name: 'SHEIN', feed: 'sheinofficial/feed', search: s => google('SHEIN', s) },
+  { id: 'massimodutti', name: 'Massimo Dutti', feed: 'massimodutti/feed', search: s => google('Massimo Dutti', s) },
+  { id: 'primark', name: 'Primark', feed: 'primark/feed', search: s => google('Primark', s) },
 ];
+const DEFAULT_BRANDS = ['zara', 'bershka', 'hm', 'mango', 'asos', 'zalando'];
 
 const SYNC_EVERY = 12 * 3600e3;   // in automatico al massimo ogni 12 ore
 const PER_BRAND = 8;              // novità per negozio a ogni ricerca
 const BATCH = 8;                  // immagini per richiesta all'AI
 const MAX_KEEP = 120;             // prodotti tenuti in memoria
 const SHOW_FROM = 60;             // punteggio minimo per "Per te"
+const ALERT_FROM = 75;            // punteggio minimo per l'avviso "guarda cosa è uscito"
 
 let ctx = null;                   // { getItems, urlFor, openDetail }
 let data = { items: [], seen: [], lastSync: 0 };
-let brands = BRANDS.map(b => b.id);
+let brands = [...DEFAULT_BRANDS];
+let custom = [];                  // negozi aggiunti da Instagram: { id: 'ig:nome', name, ig }
 let wish = [];
 let tab = 'for';
 let styleFilter = null;
 let syncing = false;
 let ready = null;                 // promessa: dati caricati dal telefono
 
-const brandOf = id => BRANDS.find(b => b.id === id) || BRANDS[0];
+// Negozi aggiunti dalla persona tramite la loro pagina Instagram.
+function igBrand(c) {
+  return { ...c, search: s => google(c.name, s) };
+}
+const allBrands = () => [...BRANDS, ...custom.map(igBrand)];
+// Armadio e scheda capo, condivisi con la schermata Ispirazione.
+export const appCtx = () => ctx || { getItems: () => [], urlFor: null, openDetail: null };
+const brandOf = id => allBrands().find(b => b.id === id) || { id, name: id.replace(/^ig:/, '@'), search: s => google(id.replace(/^ig:/, ''), s) };
+
+// I negozi scelti (per i link "Cerca su…" anche fuori dallo Shop).
+export async function shopBrands() {
+  await ready;
+  return allBrands().filter(b => brands.includes(b.id));
+}
 
 function ago(ts) {
   const d = Math.floor((Date.now() - ts) / 86400e3);
@@ -51,11 +70,17 @@ export function initShop(c) {
   ready = (async () => {
     try { data = (await meta.get('shop')) || data; } catch { /* ignora */ }
     try { brands = (await meta.get('shopBrands')) || brands; } catch { /* ignora */ }
+    try { custom = (await meta.get('shopCustom')) || []; } catch { /* ignora */ }
     try { wish = (await meta.get('wishlist')) || []; } catch { /* ignora */ }
   })();
   $('sh-tab-for').addEventListener('click', () => showTab('for'));
   $('sh-tab-wish').addEventListener('click', () => showTab('wish'));
   $('sh-sync').addEventListener('click', () => sync(false));
+  $('sh-ig-add').addEventListener('click', addIgShop);
+  $('sh-ig-name').addEventListener('keydown', e => { if (e.key === 'Enter') addIgShop(); });
+  $('sh-notify').addEventListener('click', askNotify);
+  // Novità dei negozi preferiti: si controllano anche senza aprire lo Shop.
+  setTimeout(() => checkShopInBackground(() => !$('view-shop').hidden).catch(err => console.warn(err)), 6000);
   return ready;
 }
 
@@ -70,6 +95,7 @@ function showTab(t) {
 
 export async function showShop() {
   await ready;
+  setBadge(false);
   render();
   if (Date.now() - (data.lastSync || 0) > SYNC_EVERY) sync(true);
 }
@@ -89,7 +115,10 @@ async function sync(auto) {
     for (const id of brands) {
       const b = brandOf(id);
       try {
-        const feed = await (await call('/pinterest?board=' + q(b.feed))).json();
+        if (b.ig && !ig.get()) continue;
+        const feed = b.ig
+          ? await (await call('/instagram?username=' + q(b.ig), ig.headers())).json()
+          : await (await call('/pinterest?board=' + q(b.feed))).json();
         const items = feed.items
           .filter(it => !seen.has(it.id))
           .sort((x, y) => Date.parse(y.date || 0) - Date.parse(x.date || 0))
@@ -111,6 +140,7 @@ async function sync(auto) {
     for (const it of ctx.getItems()) counts[it.category] = (counts[it.category] || 0) + 1;
     const wardrobe = Object.entries(counts).map(([k, n]) => `${label(CATEGORIES, k)}: ${n}`).join(', ');
     let done = 0, found = 0;
+    const top = [];
     for (let i = 0; i < fresh.length; i += BATCH) {
       const batch = fresh.slice(i, i + BATCH);
       setStatus(`L'AI sta sfogliando le novità… ${done} di ${fresh.length}`);
@@ -119,7 +149,7 @@ async function sync(auto) {
         try {
           const small = it.image.replace(/\/\d+x\//, '/236x/');
           const blob = await (await call('/img?url=' + q(small))).blob();
-          imgs.push({ it, b64: await forAI(blob, 400) });
+          imgs.push({ it, b64: await forAI(blob, 400), ig: !!brandOf(it.brand).ig });
         } catch { /* immagine non disponibile */ }
       }
       if (imgs.length) {
@@ -134,8 +164,11 @@ async function sync(auto) {
             id: x.it.id, brand: x.it.brand, image: x.it.image, link: x.it.link, title: x.it.title,
             date: Date.parse(x.it.date || 0) || Date.now(), name: r.name, category: r.category,
             aesthetic: r.aesthetic, match: r.match, why: r.why, found: Date.now(),
+            // Le foto di Instagram scadono dopo qualche giorno: teniamo una copia piccola.
+            thumb: x.ig ? 'data:image/jpeg;base64,' + x.b64 : undefined,
           });
           if (r.match >= SHOW_FROM) found++;
+          if (r.match >= ALERT_FROM) top.push(data.items[data.items.length - 1]);
         }
       }
       for (const it of batch) seen.add(it.id);
@@ -149,6 +182,7 @@ async function sync(auto) {
     data.lastSync = Date.now();
     await meta.set('shop', data);
     setStatus(found ? `${found} novità nel tuo stile 💖` : 'Niente di nuovo nel tuo stile, per ora.', found ? 'ok' : '');
+    if (top.length) announce(top.sort((a, b) => b.match - a.match));
   } catch (err) {
     setStatus((err && err.message) || 'Ricerca non riuscita.', 'err');
   } finally {
@@ -162,11 +196,20 @@ async function sync(auto) {
 
 function render() {
   // Negozi da seguire
-  $('sh-brands').replaceChildren(...BRANDS.map(b => chip(b.name, brands.includes(b.id), async () => {
+  $('sh-brands').replaceChildren(...allBrands().map(b => chip(b.ig ? '📸 ' + b.name : b.name, brands.includes(b.id), async () => {
     brands = brands.includes(b.id) ? brands.filter(x => x !== b.id) : [...brands, b.id];
     await meta.set('shopBrands', brands);
     render();
   })));
+  $('sh-ig-list').replaceChildren(...custom.map(c => el('span', { class: 'sh-ig-item' }, [
+    document.createTextNode('@' + c.ig),
+    el('button', { class: 'link-btn', type: 'button', text: 'togli', 'aria-label': 'Togli @' + c.ig, onclick: () => removeIgShop(c) }),
+  ])));
+  $('sh-ig-list').hidden = !custom.length;
+  const n = typeof Notification === 'undefined' ? 'none' : Notification.permission;
+  $('sh-notify').hidden = n === 'none' || n === 'denied';
+  $('sh-notify').textContent = n === 'granted' ? '🔔 Avvisi attivi' : '🔔 Avvisami delle novità';
+  $('sh-notify').disabled = n === 'granted';
   const visible = data.items.filter(p => brands.includes(p.brand) && p.match >= SHOW_FROM);
   // Filtro per stile
   const styles = [...new Set(visible.map(p => p.aesthetic).filter(Boolean))];
@@ -192,7 +235,7 @@ function card(p) {
   const pairBox = el('div', { class: 'pair', hidden: true });
   return el('article', { class: 'product' }, [
     el('div', { class: 'p-photo' }, [
-      el('img', { src: p.image, alt: p.name, loading: 'lazy', referrerpolicy: 'no-referrer' }),
+      el('img', { src: p.thumb || p.image, alt: p.name, loading: 'lazy', referrerpolicy: 'no-referrer' }),
       el('span', { class: 'p-brand', text: b.name }),
       el('span', { class: 'p-new', text: ago(p.date) }),
       el('button', {
@@ -231,9 +274,10 @@ async function pair(p, box, btn) {
   btn.disabled = true;
   btn.textContent = 'Penso a come abbinarlo…';
   try {
-    const blob = await (await call('/img?url=' + q(p.image.replace(/\/\d+x\//, '/236x/')))).blob();
+    const b64 = p.thumb ? p.thumb.slice(p.thumb.indexOf(',') + 1)
+      : await forAI(await (await call('/img?url=' + q(p.image.replace(/\/\d+x\//, '/236x/')))).blob(), 400);
     const r = await pairWithWardrobe({
-      b64: await forAI(blob, 400), name: p.name,
+      b64, name: p.name,
       wardrobe: items.map(i => ({ id: i.id, name: i.name, category: i.category, colors: i.colors })),
     });
     const byId = new Map(items.map(i => [i.id, i]));
@@ -250,4 +294,82 @@ async function pair(p, box, btn) {
   } finally {
     btn.disabled = false;
   }
+}
+
+/* ---------- Negozi da Instagram ---------- */
+
+async function addIgShop() {
+  const raw = $('sh-ig-name').value.trim();
+  const name = igUsername(raw) || (/^[\w.]{1,30}$/.test(raw) ? raw.toLowerCase() : '');
+  if (!name) { setStatus('Scrivi il nome della pagina Instagram del negozio, es. @pullandbear.', 'err'); return; }
+  if (!ig.get()) { setStatus('Prima collega Instagram in Impostazioni → Instagram.', 'err'); return; }
+  if (custom.some(c => c.ig === name)) { setStatus(`@${name} c'è già.`); return; }
+  $('sh-ig-add').disabled = true;
+  setStatus(`Controllo @${name}…`);
+  try {
+    const page = await (await call('/instagram?username=' + q(name), ig.headers())).json();
+    const c = { id: 'ig:' + name, name: page.title || name, ig: name };
+    custom.push(c);
+    brands = [...brands, c.id];
+    await meta.set('shopCustom', custom);
+    await meta.set('shopBrands', brands);
+    $('sh-ig-name').value = '';
+    setStatus(`Aggiunto ${c.name} 💖 Tocca "Cerca novità" per vedere le sue uscite.`, 'ok');
+    render();
+  } catch (err) {
+    setStatus((err && err.message) || 'Pagina non trovata.', 'err');
+  } finally {
+    $('sh-ig-add').disabled = false;
+  }
+}
+
+async function removeIgShop(c) {
+  custom = custom.filter(x => x.id !== c.id);
+  brands = brands.filter(x => x !== c.id);
+  await meta.set('shopCustom', custom);
+  await meta.set('shopBrands', brands);
+  render();
+}
+
+/* ---------- Avvisi: "guarda cosa è appena uscito" ---------- */
+
+// All'apertura dell'app: se è passato abbastanza tempo cerca le novità in silenzio.
+export async function checkShopInBackground(isShopOpen) {
+  await ready;
+  if (data.unseen) setBadge(true);
+  if (syncing || !bridge.get() || !aiSettings.getKey()) return;
+  if (Date.now() - (data.lastSync || 0) < SYNC_EVERY) return;
+  await sync(true);
+  if (isShopOpen()) setBadge(false);
+}
+
+function setBadge(on) {
+  const t = document.querySelector('.tab[data-view="shop"]');
+  if (t) t.classList.toggle('has-news', on);
+  if (!on && data.unseen) { data.unseen = 0; meta.set('shop', data).catch(() => {}); }
+}
+
+function announce(top) {
+  const p = top[0];
+  const b = brandOf(p.brand).name;
+  const more = top.length > 1 ? ` (e altre ${top.length - 1} novità)` : '';
+  const text = `${b} ha appena pubblicato: ${p.name}. Penso che potrebbe piacerti 💖${more}`;
+  if (document.querySelector('#view-shop:not([hidden])')) return;
+  data.unseen = (data.unseen || 0) + top.length;
+  meta.set('shop', data).catch(() => {});
+  setBadge(true);
+  toast(text + ' · Lo trovi nello Shop', 7000);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && navigator.serviceWorker) {
+    navigator.serviceWorker.ready.then(r => r.showNotification('Musa · novità per te ✨', {
+      body: text, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'musa-shop', data: { url: './#shop' },
+    })).catch(() => {});
+  }
+}
+
+async function askNotify() {
+  try {
+    const r = await Notification.requestPermission();
+    toast(r === 'granted' ? 'Fatto! Ti avviso quando esce qualcosa nel tuo stile 🔔' : 'Avvisi non attivati.');
+  } catch { /* ignora */ }
+  render();
 }
