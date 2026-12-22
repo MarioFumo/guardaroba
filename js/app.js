@@ -8,8 +8,9 @@ import { $, toast, el, ask, chip, stack, guards, openSheet } from './ui.js';
 import { initOutfits, showOutfits } from './outfit.js';
 import { initInspo, showInspo, pickInspo } from './inspo.js';
 import * as worn from './worn.js';
+import { initEditor, openEditor } from './editor.js';
 
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 
 const state = {
   items: [],
@@ -466,6 +467,21 @@ $('d-ai').addEventListener('click', async () => {
     btn.textContent = "Rianalizza con l'AI";
   }
 });
+
+// Ritocco a mano (o "rifai") dello scontorno di questo capo.
+$('d-retouch').addEventListener('click', () => {
+  openEditor(editing, async cutout => {
+    const now = Date.now();
+    editing.cutout = cutout;
+    editing.useCutout = true;
+    editing.updatedAt = now;
+    const cur = await db.get(editing.id);
+    if (cur) await db.put({ ...cur, cutout, useCutout: true, updatedAt: now });
+    fillForm();
+    await reload();
+  }).catch(err => { console.error(err); toast('Non riesco ad aprire la foto.'); });
+});
+initEditor();
 
 $('d-delete').addEventListener('click', async () => {
   if (!(await ask('Eliminare questo capo?', 'Non si può annullare.', 'Elimina'))) return;

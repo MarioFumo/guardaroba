@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Guardaroba</title>
 <meta name="description" content="Il tuo armadio digitale: fotografa i vestiti, l'AI toglie lo sfondo e li cataloga.">
-<meta name="theme-color" content="#fbf6f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1a1417" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff6fa">
+<meta name="color-scheme" content="only light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;1,6..96,500;1,6..96,600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -188,6 +188,7 @@
       <button id="d-toggle-img" class="link-btn">Usa la foto originale</button>
       <button id="d-ai" class="link-btn">Rianalizza con l'AI</button>
     </div>
+    <button id="d-retouch" class="pill retouch" type="button">✂︎ Ritocca lo scontorno</button>
     <form id="d-form" class="form" autocomplete="off">
       <label>Nome<input id="f-name" maxlength="80" placeholder="es. Camicia oxford azzurra"></label>
       <fieldset><legend>Categoria</legend><div class="opts" id="f-cat"></div></fieldset>
@@ -202,6 +203,38 @@
       <label>Note<textarea id="f-notes" rows="2" maxlength="300" placeholder="Taglia, marca, dove l'hai comprato…"></textarea></label>
     </form>
     <button id="d-delete" class="danger-btn">Elimina questo capo</button>
+  </div>
+</div>
+
+<!-- Ritocco dello scontorno -->
+<div id="editor" class="sheet-wrap" hidden>
+  <div class="sheet full editor">
+    <div class="sheet-head">
+      <button class="icon-btn" data-close aria-label="Chiudi">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h2>Ritocca lo scontorno</h2>
+      <button id="e-save" class="pill" type="button">Fatto</button>
+    </div>
+    <div class="e-redo row">
+      <button id="e-ai" class="pill ghost" type="button">✨ Rifai con l'AI</button>
+      <button id="e-phone" class="pill ghost" type="button">📱 Rifai sul telefono</button>
+    </div>
+    <p id="e-status" class="status"></p>
+    <div id="e-stage" class="e-stage"><div id="e-view" class="e-view"><canvas id="e-canvas"></canvas></div></div>
+    <p class="hint center">Con un dito passi il pennello · con due dita ingrandisci e sposti</p>
+    <div class="e-tools">
+      <div class="seg e-mode" role="tablist">
+        <button id="e-erase" class="seg-btn" type="button" aria-selected="true">🧽 Cancella</button>
+        <button id="e-restore" class="seg-btn" type="button" aria-selected="false">🖌️ Ripristina</button>
+      </div>
+      <label class="e-size">Pennello <input id="e-brush" type="range" min="6" max="80" value="28"></label>
+      <div class="row e-row">
+        <button id="e-undo" class="pill ghost" type="button">↶ Annulla</button>
+        <button id="e-zoom" class="pill ghost" type="button">⤢ Adatta</button>
+        <button id="e-all" class="pill ghost" type="button">Foto intera</button>
+      </div>
+    </div>
   </div>
 </div>
 
