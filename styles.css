@@ -291,3 +291,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
 /* Lente d'ingrandimento del ritocco */
 .e-loupe { position: absolute; left: 10px; top: 10px; width: 120px; height: 120px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 6px 20px rgba(74, 33, 65, .35), 0 0 0 2px var(--accent); pointer-events: none; z-index: 3; }
 .e-loupe.right { left: auto; right: 10px; }
+
+/* Fonti: Pinterest e Instagram */
+.src-kind { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; background: #e60023; }
+.src-kind.instagram { background: linear-gradient(135deg, #feda75, #fa7e1e 30%, #d62976 60%, #962fbf 85%, #4f5bd5); }
+.src-help { font-size: 13px; margin: 8px 0 0; }
+.guide { margin-top: 8px; background: var(--lilac-2); border-radius: 16px; padding: 10px 14px; }
+.guide summary { font-weight: 800; color: #8a4ee0; cursor: pointer; }
+.guide ol { padding-left: 20px; margin: 10px 0 6px; }
+.guide li { margin: 0 0 10px; font-size: 14px; }
+.guide code { font-size: 12.5px; background: #fff; padding: 1px 5px; border-radius: 6px; word-break: break-all; }
