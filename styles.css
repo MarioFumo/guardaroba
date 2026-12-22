@@ -40,7 +40,7 @@ a { color: var(--accent); }
 
 /* Barra superiore */
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: calc(12px + var(--safe-t)) 16px 6px; background: color-mix(in srgb, #fff6fa 88%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.top h1 { font: 400 30px/1.25 var(--head); margin: 0; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: 4px; }
+.top h1 { font: 400 30px/1.6 var(--head); margin: -6px 0 -8px; padding: 0 6px 4px 2px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; overflow: visible; }
 .top h1::after { content: " ✨"; -webkit-text-fill-color: initial; color: initial; font-size: 22px; }
 .count { color: var(--muted); font-size: 14px; margin-top: 8px; flex: 1; }
 .icon-btn { width: 44px; height: 44px; border: 0; background: transparent; border-radius: 50%; display: grid; place-items: center; color: var(--ink); }
