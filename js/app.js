@@ -11,7 +11,7 @@ import * as worn from './worn.js';
 import { initEditor, openEditor } from './editor.js';
 import { initShop, showShop } from './shop.js';
 
-const VERSION = '2.5.0';
+const VERSION = '2.7.0';
 
 const state = {
   items: [],
@@ -124,7 +124,7 @@ async function reload() {
 /* ---------- Schermate (Armadio, Outfit, Ispirazione) ---------- */
 
 let view = 'closet';
-const TITLES = { closet: 'Guardaroba', outfit: 'Outfit', inspo: 'Ispirazione', shop: 'Shop' };
+const TITLES = { closet: 'Musa', outfit: 'Outfit', inspo: 'Ispirazione', shop: 'Shop' };
 
 // Tasto indietro del telefono: da Outfit o Ispirazione torna all'Armadio,
 // chiude i fogli aperti; solo dall'Armadio esce dall'app.
@@ -137,6 +137,7 @@ function setView(v, how = 'replace') {
   }
   $('title').textContent = TITLES[v];
   $('count').hidden = v !== 'closet';
+  $('tagline').hidden = v !== 'closet';
   $('btn-add').hidden = v === 'outfit' || v === 'shop';
   $('btn-add').setAttribute('aria-label', v === 'inspo' ? 'Aggiungi ispirazioni' : 'Aggiungi capi');
   try {
@@ -684,7 +685,7 @@ function showBanner(text, actionLabel, action) {
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   installEvent = e;
-  showBanner('Installa Guardaroba sulla schermata Home.', 'Installa', async () => {
+  showBanner('Installa Musa sulla schermata Home.', 'Installa', async () => {
     installEvent.prompt();
     await installEvent.userChoice;
     installEvent = null;

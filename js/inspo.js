@@ -44,7 +44,7 @@ export async function initInspo() {
   $('st-filter').addEventListener('click', () => { styleFilter = null; renderStyles(); renderGrid(); });
   $('id-retry').addEventListener('click', retryCurrent);
   if (/android/i.test(navigator.userAgent)) {
-    $('i-hint').textContent += ' Con l\'app installata puoi anche usare Condividi → Guardaroba dalla Galleria.';
+    $('i-hint').textContent += ' Con l\'app installata puoi anche usare Condividi → Musa dalla Galleria.';
   }
   await reload();
   processPending();
