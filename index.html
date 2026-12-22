@@ -229,6 +229,14 @@
         <button id="e-restore" class="seg-btn" type="button" aria-selected="false">🖌️ Ripristina</button>
       </div>
       <label class="e-size">Pennello <input id="e-brush" type="range" min="6" max="80" value="28"></label>
+      <label class="e-size">Parti tolte <input id="e-ghost" type="range" min="0" max="80" value="22"></label>
+      <div class="e-bgs" role="group" aria-label="Sfondo">
+        <span>Sfondo</span>
+        <button class="e-bg" data-bg="check" type="button" aria-pressed="true" aria-label="A scacchi"></button>
+        <button class="e-bg" data-bg="dark" type="button" aria-pressed="false" aria-label="Scuro"></button>
+        <button class="e-bg" data-bg="green" type="button" aria-pressed="false" aria-label="Verde"></button>
+        <button class="e-bg" data-bg="white" type="button" aria-pressed="false" aria-label="Bianco"></button>
+      </div>
       <div class="row e-row">
         <button id="e-undo" class="pill ghost" type="button">↶ Annulla</button>
         <button id="e-zoom" class="pill ghost" type="button">⤢ Adatta</button>

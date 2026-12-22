@@ -10,7 +10,7 @@ import { initInspo, showInspo, pickInspo } from './inspo.js';
 import * as worn from './worn.js';
 import { initEditor, openEditor } from './editor.js';
 
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 
 const state = {
   items: [],
@@ -125,7 +125,10 @@ async function reload() {
 let view = 'closet';
 const TITLES = { closet: 'Guardaroba', outfit: 'Outfit', inspo: 'Ispirazione' };
 
-function setView(v) {
+// Tasto indietro del telefono: da Outfit o Ispirazione torna all'Armadio,
+// chiude i fogli aperti; solo dall'Armadio esce dall'app.
+function setView(v, how = 'replace') {
+  const from = view;
   view = v;
   for (const name of Object.keys(TITLES)) $('view-' + name).hidden = name !== v;
   for (const t of document.querySelectorAll('.tab')) {
@@ -135,13 +138,31 @@ function setView(v) {
   $('count').hidden = v !== 'closet';
   $('btn-add').hidden = v === 'outfit';
   $('btn-add').setAttribute('aria-label', v === 'inspo' ? 'Aggiungi ispirazioni' : 'Aggiungi capi');
-  try { history.replaceState(history.state, '', v === 'closet' ? location.pathname : '#' + v); } catch { /* ignora */ }
+  try {
+    const url = v === 'closet' ? location.pathname : '#' + v;
+    if (how === 'push' && from === 'closet' && v !== 'closet') history.pushState({ view: v, pushed: true }, '', url);
+    else if (how !== 'pop') history.replaceState({ ...(history.state || {}), view: v }, '', url);
+  } catch { /* ignora */ }
   window.scrollTo(0, 0);
   if (v === 'outfit') showOutfits();
   if (v === 'inspo') showInspo();
 }
 
-for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => setView(t.dataset.view));
+for (const t of document.querySelectorAll('.tab')) {
+  t.addEventListener('click', () => {
+    const v = t.dataset.view;
+    if (v === view) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    // Tornando all'Armadio si "consuma" il passo nella cronologia, come col tasto indietro.
+    if (v === 'closet' && history.state && history.state.pushed && !history.state.sheet) { history.back(); return; }
+    setView(v, 'push');
+  });
+}
+window.addEventListener('popstate', e => {
+  // I fogli (schede, impostazioni…) li gestisce ui.js; qui si allinea la schermata.
+  if (stack.length) return;
+  const v = (e.state && e.state.view) || 'closet';
+  if (v !== view && TITLES[v]) setView(v, 'pop');
+});
 
 /* ---------- Aggiunta capi ---------- */
 
