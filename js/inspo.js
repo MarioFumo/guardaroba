@@ -12,6 +12,8 @@ const urls = new Map();
 let busy = false;
 let current = null;
 let notesTimer = null;
+let follow = {};          // stile -> false se non lo segui più (di base li segui tutti)
+let styleFilter = null;
 
 const colorHex = k => (COLORS.find(c => c[0] === k) || [k, k, '#999'])[2];
 
@@ -27,6 +29,7 @@ function urlFor(it) {
 
 export async function initInspo() {
   try { $('p-notes').value = (await meta.get('styleNotes')) || ''; } catch { /* ignora */ }
+  try { follow = (await meta.get('followStyles')) || {}; } catch { /* ignora */ }
   $('p-notes').addEventListener('input', () => {
     clearTimeout(notesTimer);
     notesTimer = setTimeout(() => meta.set('styleNotes', $('p-notes').value.trim()).catch(() => {}), 500);
@@ -38,6 +41,7 @@ export async function initInspo() {
     if (files.length) addFiles(files);
   });
   $('id-delete').addEventListener('click', deleteCurrent);
+  $('st-filter').addEventListener('click', () => { styleFilter = null; renderStyles(); renderGrid(); });
   $('id-retry').addEventListener('click', retryCurrent);
   if (/android/i.test(navigator.userAgent)) {
     $('i-hint').textContent += ' Con l\'app installata puoi anche usare Condividi → Guardaroba dalla Galleria.';
@@ -73,7 +77,65 @@ export async function addBlobs(entries) {
 
 async function reload() {
   try { list = (await inspoDb.all()).sort((a, b) => b.createdAt - a.createdAt); } catch { list = []; }
+  // Ispirazioni analizzate prima che esistessero gli "stili": l'AI le riguarda una volta.
+  for (const it of list) {
+    if (!it.pending && !it.failed && it.description && it.aesthetic === undefined && !it.aestheticTried) {
+      it.pending = true;
+      it.aestheticTried = true;
+      inspoDb.put(it).catch(() => {});
+    }
+  }
+  renderStyles();
   renderGrid();
+}
+
+/* ---------- Stili salvati (estetiche) ---------- */
+
+function styleGroups() {
+  const m = new Map();
+  for (const it of list) {
+    if (!it.aesthetic) continue;
+    if (!m.has(it.aesthetic)) m.set(it.aesthetic, []);
+    m.get(it.aesthetic).push(it);
+  }
+  return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+}
+
+// Gli stili che segui: servono allo Shop e agli outfit.
+export async function followedStyles() {
+  if (!list.length) await reload();
+  return styleGroups().map(([name]) => name).filter(n => follow[n] !== false);
+}
+
+function renderStyles() {
+  const groups = styleGroups();
+  $('st-box').hidden = !groups.length;
+  if (styleFilter && !groups.some(([n]) => n === styleFilter)) styleFilter = null;
+  $('st-row').replaceChildren(...groups.map(([name, items]) => {
+    const on = follow[name] !== false;
+    return el('div', { class: 'style-card' + (styleFilter === name ? ' active' : '') }, [
+      el('button', { class: 'style-cover', type: 'button', 'aria-label': 'Mostra ' + name, onclick: () => { styleFilter = styleFilter === name ? null : name; renderStyles(); renderGrid(); } }, [
+        el('img', { src: urlFor(items[0]), alt: '', loading: 'lazy' }),
+        items[1] ? el('img', { src: urlFor(items[1]), alt: '', loading: 'lazy' }) : null,
+      ]),
+      el('div', { class: 'style-info' }, [
+        el('b', { text: name }),
+        el('span', { class: 'hint', text: `${items.length} ${items.length === 1 ? 'idea' : 'idee'}` }),
+      ]),
+      el('button', {
+        class: 'style-follow', type: 'button', 'aria-pressed': on ? 'true' : 'false',
+        text: on ? '♥ Seguito' : '♡ Segui',
+        onclick: async () => {
+          follow[name] = !on;
+          await meta.set('followStyles', follow).catch(() => {});
+          renderStyles();
+          toast(on ? `Non segui più "${name}"` : `Segui "${name}": lo Shop ti mostrerà novità così 💖`);
+        },
+      }),
+    ]);
+  }));
+  $('st-filter').hidden = !styleFilter;
+  $('st-filter').textContent = styleFilter ? `Stai vedendo solo "${styleFilter}" · tocca per vedere tutto` : '';
 }
 
 async function addFiles(files) {
@@ -167,12 +229,13 @@ async function renderProfile() {
 }
 
 function renderGrid() {
-  $('i-grid').replaceChildren(...list.map(it => el('button', {
+  const shown = styleFilter ? list.filter(it => it.aesthetic === styleFilter) : list;
+  $('i-grid').replaceChildren(...shown.map(it => el('button', {
     class: 'card photo' + (it.pending ? ' working' : ''), type: 'button',
     onclick: () => (it.pending ? toast("Questa foto è ancora in analisi.") : openInspo(it)),
   }, [
     el('img', { src: urlFor(it), alt: it.description || 'Ispirazione', loading: 'lazy' }),
-    el('span', { class: 'caption', text: it.pending ? 'In analisi…' : it.failed ? 'Analisi non riuscita' : (it.styles || []).map(k => label(STYLES, k)).join(' · ') }),
+    el('span', { class: 'caption', text: it.pending ? 'In analisi…' : it.failed ? 'Analisi non riuscita' : it.aesthetic || (it.styles || []).map(k => label(STYLES, k)).join(' · ') }),
   ])));
 }
 
@@ -181,6 +244,7 @@ function openInspo(it) {
   $('id-img').src = urlFor(it);
   $('id-desc').textContent = it.failed ? "L'AI non è riuscita ad analizzare questa foto." : it.description || '';
   $('id-tags').replaceChildren(
+    ...(it.aesthetic ? [el('span', { class: 'chip aesthetic', text: '✦ ' + it.aesthetic })] : []),
     ...(it.styles || []).map(k => el('span', { class: 'chip', text: label(STYLES, k) })),
     ...(it.colors || []).map(k => el('span', { class: 'chip' }, [swatch(colorHex(k)), document.createTextNode(label(COLORS, k))])),
   );

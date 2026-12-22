@@ -26,7 +26,8 @@ function normalizeBridge(u) {
   return s.replace(/\/+$/, '');
 }
 
-async function call(path) {
+// Usata anche dalla schermata Shop.
+export async function call(path) {
   const base = bridge.get();
   if (!base) throw new Error('Prima imposta il ponte nelle impostazioni.');
   let r;
