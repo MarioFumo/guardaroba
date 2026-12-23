@@ -1,11 +1,11 @@
 // Outfit → "Componi": scegli tu i capi dall'armadio e li vedi in una griglia
 // ordinata (cappello in alto, maglia e giacca in mezzo, scarpe in basso).
 // Con "Anteprima realistica" il ponte (Cloudflare, modello FLUX.2) genera una foto
-// di un manichino che indossa proprio quei capi.
+// di un manichino, o della persona stessa (sua foto), che indossa proprio quei capi.
 import { $, el, chip, toast } from './ui.js';
 import { outfitsDb, meta, newId } from './db.js';
 import { CATEGORIES, label } from './taxonomy.js';
-import { loadImage, drawScaled, toBlob } from './image.js';
+import { loadImage, drawScaled, toBlob, shrinkPhoto } from './image.js';
 import { bridge } from './sources.js';
 import * as worn from './worn.js';
 import { emo, spark } from './theme.js';
@@ -34,6 +34,9 @@ let layers = {};             // slot -> { id }
 let pick = 'sopra';          // posto scelto nel selettore
 let preview = null;          // { blob, url, sig } ultima anteprima realistica
 let busy = false;
+let mode = 'manichino';      // anteprima su: 'manichino' o 'me' (foto della persona)
+let myPhoto = null;          // Blob della foto a figura intera
+let myPhotoUrl = '';
 let saveTimer = null;
 
 const byId = () => new Map(ctx.getItems().map(i => [i.id, i]));
@@ -53,6 +56,9 @@ export async function initCompose(c, saved) {
   try {
     const d = await meta.get('composeDraft');
     if (d && d.layers) layers = d.layers;
+    if (d && d.mode) mode = d.mode;
+    const ph = await meta.get('tryonPhoto');
+    if (ph && ph.buf) setMyPhoto(new Blob([ph.buf], { type: ph.type || 'image/jpeg' }));
   } catch { /* ignora */ }
   return tabBtn;
 }
@@ -65,6 +71,10 @@ function buildPane() {
     el('div', { id: 'c-slots', class: 'chips c-slots' }),
     el('div', { id: 'c-items', class: 'c-items' }),
     el('p', { id: 'c-empty', class: 'hint', hidden: true }),
+    el('p', { class: 'label', text: 'Anteprima realistica su:' }),
+    el('div', { id: 'c-mode', class: 'opts' }),
+    el('div', { id: 'c-me', class: 'c-me', hidden: true }),
+    el('input', { id: 'c-me-file', type: 'file', accept: 'image/*', hidden: true, onchange: onMyPhoto }),
     el('input', { id: 'c-title', class: 'text-in', maxlength: '60', placeholder: 'Nome del look (facoltativo), es. Aperitivo in centro' }),
     el('div', { class: 'row c-actions' }, [
       el('button', { id: 'c-preview', class: 'pill', type: 'button', onclick: makePreview }, [spark(), ' Anteprima realistica']),
@@ -89,8 +99,68 @@ function render() {
   renderStage(items);
   renderPicker(items);
   const n = Object.keys(layers).length;
-  $('c-preview').disabled = busy || !n;
+  $('c-preview').disabled = busy || !n || (mode === 'me' && !myPhoto);
   $('c-save').disabled = n < 2;
+  renderMode();
+}
+
+/* ---------- Anteprima su di me: la foto della persona ---------- */
+
+function setMyPhoto(blob) {
+  if (myPhotoUrl) URL.revokeObjectURL(myPhotoUrl);
+  myPhoto = blob;
+  myPhotoUrl = blob ? URL.createObjectURL(blob) : '';
+}
+
+function renderMode() {
+  $('c-mode').replaceChildren(
+    chip('🧍‍♀️ Manichino', mode === 'manichino', () => setMode('manichino')),
+    chip('📷 La mia foto', mode === 'me', () => setMode('me')),
+  );
+  const box = $('c-me');
+  box.hidden = mode !== 'me';
+  if (mode !== 'me') return;
+  box.replaceChildren(...(myPhoto ? [
+    el('img', { src: myPhotoUrl, alt: 'La tua foto' }),
+    el('div', {}, [
+      el('p', { class: 'hint', text: 'I capi scelti verranno "indossati" da te in questa foto.' }),
+      el('div', { class: 'row wrap' }, [
+        el('button', { class: 'pill ghost', type: 'button', text: 'Cambia foto', onclick: () => $('c-me-file').click() }),
+        el('button', { class: 'link-btn', type: 'button', text: 'Togli', onclick: removeMyPhoto }),
+      ]),
+    ]),
+  ] : [
+    el('div', {}, [
+      el('p', { class: 'hint', text: 'Carica una tua foto a figura intera: in piedi, di fronte, braccia lungo i fianchi, testa e piedi visibili, buona luce. Resta solo su questo telefono; viene inviata al ponte solo per creare l\'anteprima e non viene conservata.' }),
+      el('button', { class: 'pill', type: 'button', text: '📷 Carica la tua foto', onclick: () => $('c-me-file').click() }),
+    ]),
+  ]));
+}
+
+function setMode(m) {
+  mode = m;
+  changed();
+}
+
+async function onMyPhoto(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const blob = await shrinkPhoto(f, 1024);
+    await meta.set('tryonPhoto', { buf: await blob.arrayBuffer(), type: blob.type || 'image/jpeg' });
+    setMyPhoto(blob);
+    toast(`Foto salvata ${emo('heart')}`);
+    changed();
+  } catch {
+    toast('Questa foto non si può leggere.');
+  }
+}
+
+async function removeMyPhoto() {
+  await meta.set('tryonPhoto', null).catch(() => {});
+  setMyPhoto(null);
+  changed();
 }
 
 function renderStage(items) {
@@ -174,7 +244,7 @@ function changed() {
   $('c-result').hidden = true;
   render();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => meta.set('composeDraft', { layers }).catch(() => {}), 400);
+  saveTimer = setTimeout(() => meta.set('composeDraft', { layers, mode }).catch(() => {}), 400);
 }
 
 function clearAll() {
@@ -204,26 +274,46 @@ async function makePreview() {
   const base = bridge.get();
   if (!base) { setStatus('Serve il ponte (Impostazioni → Ponte).', 'err'); return; }
   const items = byId();
-  // Al massimo 4 capi: prima quelli che si vedono di più.
+  // Prima i capi che si vedono di più.
   const order = ['intero', 'sopra', 'sotto', 'giacca', 'scarpe', 'borsa', 'cappello', 'accessorio'];
   const chosen = order.filter(k => layers[k]).map(k => items.get(layers[k].id)).filter(Boolean);
-  const used = chosen.slice(0, 4);
+  const onMe = mode === 'me';
+  if (onMe && !myPhoto) { setStatus('Prima carica una tua foto.', 'err'); return; }
+  // Il modello accetta 4 immagini: con la tua foto restano 3 posti per i capi.
+  const max = onMe ? 3 : 4;
+  const used = chosen.slice(0, max);
   if (!used.length) return;
   busy = true;
   render();
-  setStatus(`Creo l'anteprima… (circa 10-30 secondi)${chosen.length > 4 ? ' · uso i primi 4 capi' : ''}`);
+  setStatus(`Creo l'anteprima… (circa 10-30 secondi)${chosen.length > max ? ` · uso i primi ${max} capi` : ''}`);
   try {
     const form = new FormData();
-    const parts = used.map((it, i) => `image ${i + 1} is the ${EN[it.category] || 'garment'}${it.name ? ` ("${it.name}")` : ''}`);
+    const first = onMe ? 2 : 1;
+    const parts = used.map((it, i) => `image ${i + first} is the ${EN[it.category] || 'garment'}${it.name ? ` ("${it.name}")` : ''}`);
     const hasJacket = used.some(it => it.category === 'giacca');
-    form.append('prompt', `Full-body fashion catalog photo of a faceless glossy white female mannequin standing straight, front view, entirely visible from head to feet. ` +
-      `The mannequin wears exactly these garments from the reference images: ${parts.join('; ')}. ` +
-      `Reproduce every garment faithfully: same colors, prints, text, fabric, length, fit and details; do not add other clothes. ` +
-      `${hasJacket ? 'The jacket is worn open over the other clothes. ' : ''}` +
-      `Plain soft blush-pink seamless studio background, soft even lighting, realistic photo.`);
-    form.append('width', '768');
-    form.append('height', '1024');
-    for (let i = 0; i < used.length; i++) form.append(`input_image_${i}`, await refImage(used[i]), `capo${i}.jpg`);
+    const fidelity = 'Reproduce every garment faithfully: same colors, prints, text, fabric, length, fit and details. ';
+    const jacket = hasJacket ? 'The jacket is worn open over the other clothes. ' : '';
+    let w = 768, h = 1024;
+    if (onMe) {
+      const img = await loadImage(myPhoto);
+      const r = img.width / img.height;
+      const r16 = v => Math.max(256, Math.round(v / 16) * 16);
+      if (r < 1) { h = 1024; w = r16(1024 * r); } else { w = 1024; h = r16(1024 / r); }
+      form.append('prompt', `Image 1 is a photo of a person. Dress this same person in the garments shown in the other reference images: ${parts.join('; ')}. ` +
+        fidelity + jacket +
+        'Clothes of the person that are not replaced stay as they are. ' +
+        'Keep the face, hair, body shape, pose, framing, background and lighting exactly as in image 1. Realistic photo.');
+    } else {
+      form.append('prompt', `Full-body fashion catalog photo of a faceless glossy white female mannequin standing straight, front view, entirely visible from head to feet. ` +
+        `The mannequin wears exactly these garments from the reference images: ${parts.join('; ')}. ` +
+        fidelity + 'Do not add other clothes. ' + jacket +
+        `Plain soft blush-pink seamless studio background, soft even lighting, realistic photo.`);
+    }
+    form.append('width', String(w));
+    form.append('height', String(h));
+    let k = 0;
+    if (onMe) form.append(`input_image_${k++}`, myPhoto, 'persona.jpg');
+    for (const it of used) form.append(`input_image_${k++}`, await refImage(it), `capo${k}.jpg`);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 90000);
     const res = await fetch(base + '/tryon', { method: 'POST', body: form, signal: ctrl.signal });
@@ -235,7 +325,7 @@ async function makePreview() {
     }
     const blob = await res.blob();
     if (preview && preview.url) URL.revokeObjectURL(preview.url);
-    preview = { blob, url: URL.createObjectURL(blob), sig: worn.sig(Object.values(layers).map(l => l.id)) };
+    preview = { blob, url: URL.createObjectURL(blob), sig: worn.sig(Object.values(layers).map(l => l.id)), onMe };
     showResult();
     setStatus(`Ecco il tuo look ${emo('spark')}`, 'ok');
   } catch (err) {
@@ -249,7 +339,7 @@ async function makePreview() {
 function showResult() {
   const box = $('c-result');
   box.replaceChildren(
-    el('img', { src: preview.url, alt: 'Anteprima del look sul manichino' }),
+    el('img', { src: preview.url, alt: preview.onMe ? 'Anteprima del look su di te' : 'Anteprima del look sul manichino' }),
     el('div', { class: 'row c-actions' }, [
       el('button', { class: 'pill ghost', type: 'button', text: '⬇︎ Salva nel telefono', onclick: downloadPreview }),
       el('button', { class: 'pill', type: 'button', text: '♡ Salva look con foto', onclick: saveLook }),

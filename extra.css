@@ -50,5 +50,8 @@
 .c-actions { justify-content: center; flex-wrap: wrap; margin-top: 10px; }
 .c-result { margin-top: 10px; text-align: center; }
 .c-result img { width: min(100%, 420px); border-radius: 22px; box-shadow: var(--shadow); }
+.c-me { display: flex; gap: 12px; align-items: center; margin-top: 8px; background: var(--hero); border-radius: 20px; padding: 10px; }
+.c-me img { flex: none; width: 78px; height: 120px; object-fit: cover; object-position: top; border-radius: 14px; box-shadow: var(--shadow); }
+.c-me .hint { margin: 0 0 6px; }
 .look-photo { display: block; width: 100%; border-radius: 18px; margin-bottom: 8px; }
 .outfit .actions { flex-wrap: wrap; }
