@@ -23,17 +23,22 @@
 .tab { position: relative; }
 .tab.has-news::after { content: ""; position: absolute; top: 8px; left: calc(50% + 14px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; }
 
-/* Componi: manichino */
+/* Componi: griglia dei capi */
 .seg.seg4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .seg.seg4 .seg-btn { font-size: 14px; padding: 0 4px; }
-.c-stage { position: relative; width: min(100%, 360px); aspect-ratio: 3 / 5; margin: 8px auto 4px; border-radius: 26px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
-  background: radial-gradient(circle at 50% 35%, #fff 0%, #fff1f7 60%, #f7e6ff 100%); outline: 1.5px solid var(--line); box-shadow: var(--shadow); }
-.c-mannequin { position: absolute; inset: 0; width: 100%; height: 100%; }
-.c-layer { position: absolute; display: flex; }
-.c-layer img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(74, 33, 65, .18)); }
-.c-layer.sel { outline: 2px dashed var(--accent); outline-offset: 2px; border-radius: 10px; }
-.c-tools { justify-content: center; flex-wrap: wrap; margin: 6px 0; }
-.c-tools .pill { min-height: 38px; padding: 0 14px; font-size: 14px; }
+.c-board { display: grid; gap: 8px; width: min(100%, 330px); margin: 8px auto 6px;
+  grid-template-columns: 1fr 1.2fr 1fr; grid-template-rows: auto auto auto auto;
+  grid-template-areas: "accessorio cappello ." "giacca sopra borsa" ". sotto ." ". scarpe ."; }
+.c-board.whole { grid-template-areas: "accessorio cappello ." "giacca intero borsa" ". intero ." ". scarpe ."; }
+.c-cell { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 18px; padding: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent); border: 2px dashed var(--line); color: var(--muted, #9a7a8f); font: inherit; }
+.c-cell.full { background: var(--surface); border: 2px solid #fff; outline: 1.5px solid var(--line); box-shadow: var(--shadow); }
+.c-cell.on { border-color: var(--accent); outline-color: var(--accent); }
+.c-cell[data-slot=intero] { aspect-ratio: auto; }
+.c-cell img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.c-plus { font-size: 24px; line-height: 1; color: var(--accent); }
+.c-name { font-size: 12px; font-weight: 700; }
+.c-x { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 17px; line-height: 26px; text-align: center; box-shadow: 0 0 0 2px #fff; }
 .c-slots { padding: 6px 0 2px; }
 .c-items { display: flex; gap: 8px; overflow-x: auto; padding: 6px 2px 10px; scrollbar-width: none; }
 .c-items::-webkit-scrollbar { display: none; }

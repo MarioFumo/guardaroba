@@ -1,5 +1,5 @@
-// Outfit → "Componi": scegli tu i capi dall'armadio e li vedi su un manichino.
-// Ogni capo si mette da solo al suo posto; con le dita lo sposti e lo ingrandisci.
+// Outfit → "Componi": scegli tu i capi dall'armadio e li vedi in una griglia
+// ordinata (cappello in alto, maglia e giacca in mezzo, scarpe in basso).
 // Con "Anteprima realistica" il ponte (Cloudflare, modello FLUX.2) genera una foto
 // di un manichino che indossa proprio quei capi.
 import { $, el, chip, toast } from './ui.js';
@@ -9,17 +9,16 @@ import { loadImage, drawScaled, toBlob } from './image.js';
 import { bridge } from './sources.js';
 import * as worn from './worn.js';
 
-// Posti sul manichino: centro (cx, cy), larghezza e altezza in % del palco.
-// align: come si appoggia il capo nel suo riquadro (in alto, in basso, al centro).
+// Posti nella griglia (area CSS) e ordine di scelta.
 const SLOTS = [
-  { k: 'intero', name: 'Vestito', cats: ['vestito', 'completo'], box: [50, 50, 54, 64], align: 'top', z: 1 },
-  { k: 'sotto', name: 'Sotto', cats: ['pantaloni', 'jeans', 'shorts', 'gonna'], box: [50, 69, 38, 46], align: 'top', z: 2 },
-  { k: 'sopra', name: 'Sopra', cats: ['top', 'camicia', 'maglione', 'costume'], box: [50, 32, 54, 31], align: 'top', z: 3 },
-  { k: 'giacca', name: 'Giacca', cats: ['giacca'], box: [50, 35, 62, 40], align: 'top', z: 4 },
-  { k: 'scarpe', name: 'Scarpe', cats: ['scarpe'], box: [50, 93, 36, 9], align: 'bottom', z: 5 },
-  { k: 'borsa', name: 'Borsa', cats: ['borsa'], box: [83, 55, 26, 22], align: 'center', z: 6 },
-  { k: 'accessorio', name: 'Accessori', cats: ['accessorio', 'altro'], box: [17, 32, 22, 16], align: 'center', z: 7 },
-  { k: 'cappello', name: 'Cappello', cats: ['cappello'], box: [50, 7, 28, 12], align: 'bottom', z: 8 },
+  { k: 'intero', name: 'Vestito', cats: ['vestito', 'completo'] },
+  { k: 'sotto', name: 'Sotto', cats: ['pantaloni', 'jeans', 'shorts', 'gonna'] },
+  { k: 'sopra', name: 'Sopra', cats: ['top', 'camicia', 'maglione', 'costume'] },
+  { k: 'giacca', name: 'Giacca', cats: ['giacca'] },
+  { k: 'scarpe', name: 'Scarpe', cats: ['scarpe'] },
+  { k: 'borsa', name: 'Borsa', cats: ['borsa'] },
+  { k: 'accessorio', name: 'Accessori', cats: ['accessorio', 'altro'] },
+  { k: 'cappello', name: 'Cappello', cats: ['cappello'] },
 ];
 const slotOf = cat => SLOTS.find(s => s.cats.includes(cat)) || SLOTS[SLOTS.length - 2];
 const EN = {
@@ -30,14 +29,11 @@ const EN = {
 
 let ctx = null;              // { getItems, urlFor, openDetail }
 let onSaved = () => {};      // ridisegna "Salvati"
-let layers = {};             // slot -> { id, dx, dy, s }
+let layers = {};             // slot -> { id }
 let pick = 'sopra';          // posto scelto nel selettore
-let selected = null;         // posto selezionato sul manichino
 let preview = null;          // { blob, url, sig } ultima anteprima realistica
 let busy = false;
 let saveTimer = null;
-const pointers = new Map();
-let gesture = null;
 
 const byId = () => new Map(ctx.getItems().map(i => [i.id, i]));
 
@@ -63,14 +59,8 @@ export async function initCompose(c, saved) {
 function buildPane() {
   return el('section', { id: 'o-compose-pane', class: 'pane', hidden: true }, [
     el('h2', { class: 'pane-title', text: 'Componi il tuo look' }),
-    el('p', { class: 'hint', text: 'Scegli i capi qui sotto: vanno da soli sul manichino. Tocca un capo per selezionarlo, trascinalo con un dito, ingrandiscilo con due.' }),
-    el('div', { id: 'c-stage', class: 'c-stage' }, [mannequin()]),
-    el('div', { class: 'row c-tools' }, [
-      el('button', { id: 'c-smaller', class: 'pill ghost', type: 'button', text: '−', 'aria-label': 'Rimpicciolisci', onclick: () => scaleSel(1 / 1.1) }),
-      el('button', { id: 'c-bigger', class: 'pill ghost', type: 'button', text: '+', 'aria-label': 'Ingrandisci', onclick: () => scaleSel(1.1) }),
-      el('button', { id: 'c-remove', class: 'pill ghost', type: 'button', text: 'Togli', onclick: removeSel }),
-      el('button', { class: 'pill ghost', type: 'button', text: '↺ Posizioni', onclick: resetPos }),
-    ]),
+    el('p', { class: 'hint', text: 'Tocca un riquadro o una categoria e scegli il capo qui sotto. Tocca di nuovo un capo per toglierlo.' }),
+    el('div', { id: 'c-stage', class: 'c-board' }),
     el('div', { id: 'c-slots', class: 'chips c-slots' }),
     el('div', { id: 'c-items', class: 'c-items' }),
     el('p', { id: 'c-empty', class: 'hint', hidden: true }),
@@ -81,28 +71,8 @@ function buildPane() {
     ]),
     el('p', { id: 'c-status', class: 'status' }),
     el('div', { id: 'c-result', class: 'c-result', hidden: true }),
-    el('button', { class: 'link-btn', type: 'button', text: 'Svuota il manichino', onclick: clearAll }),
+    el('button', { class: 'link-btn', type: 'button', text: 'Svuota', onclick: clearAll }),
   ]);
-}
-
-// Manichino stilizzato (disegnato qui, niente immagini esterne).
-function mannequin() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 300 500');
-  svg.setAttribute('class', 'c-mannequin');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = `
-    <defs><linearGradient id="mq" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#f6e9f6"/></linearGradient></defs>
-    <ellipse cx="150" cy="488" rx="70" ry="7" fill="#f3d6e6"/>
-    <g fill="url(#mq)" stroke="#e7b8d3" stroke-width="2.5" stroke-linejoin="round">
-      <ellipse cx="150" cy="38" rx="22" ry="27"/>
-      <path d="M140 62h20v20h-20z"/>
-      <path d="M150 80c-22 0-50 4-58 14-8 10-10 40-12 70-2 34-4 66-6 86l10 2c4-26 8-58 12-84 2 26-2 60-4 92 4 20 4 40 2 52h112c-2-12-2-32 2-52-2-32-6-66-4-92 4 26 8 58 12 84l10-2c-2-20-4-52-6-86-2-30-4-60-12-70-8-10-36-14-58-14z"/>
-      <path d="M110 300c-2 40 0 100 6 160h22c4-56 8-110 10-150h4c2 40 6 94 10 150h22c6-60 8-120 6-160z"/>
-      <ellipse cx="127" cy="468" rx="17" ry="7"/><ellipse cx="173" cy="468" rx="17" ry="7"/>
-    </g>`;
-  return svg;
 }
 
 /* ---------- Mostra ---------- */
@@ -120,34 +90,35 @@ function render() {
   const n = Object.keys(layers).length;
   $('c-preview').disabled = busy || !n;
   $('c-save').disabled = n < 2;
-  $('c-remove').disabled = $('c-smaller').disabled = $('c-bigger').disabled = !selected || !layers[selected];
 }
 
 function renderStage(items) {
-  const stage = $('c-stage');
-  for (const n of [...stage.querySelectorAll('.c-layer')]) n.remove();
-  for (const s of SLOTS) {
-    const L = layers[s.k];
-    if (!L) continue;
-    const it = items.get(L.id);
-    const [cx, cy, w, h] = s.box;
-    const W = w * L.s, H = h * L.s;
-    const node = el('div', {
-      class: 'c-layer' + (selected === s.k ? ' sel' : ''),
-      style: `left:${cx + L.dx - W / 2}%;top:${cy + L.dy - H / 2}%;width:${W}%;height:${H}%;z-index:${s.z}`,
-      'data-slot': s.k,
-    }, [el('img', { src: ctx.urlFor(it), alt: it.name || '', draggable: 'false', style: `object-position:center ${s.align}` })]);
-    stage.append(node);
-  }
+  const board = $('c-stage');
+  const whole = !!layers.intero;
+  board.classList.toggle('whole', whole);
+  const show = ['cappello', 'accessorio', 'giacca', whole ? 'intero' : 'sopra', 'borsa', ...(whole ? [] : ['sotto']), 'scarpe'];
+  board.replaceChildren(...show.map(k => {
+    const s = SLOTS.find(x => x.k === k);
+    const L = layers[k];
+    const it = L && items.get(L.id);
+    return el('button', {
+      class: 'c-cell' + (it ? ' full' : '') + (pick === k ? ' on' : ''), type: 'button',
+      style: `grid-area:${k}`, 'data-slot': k,
+      'aria-label': it ? `${s.name}: ${it.name || label(CATEGORIES, it.category)}` : `Scegli ${s.name}`,
+      onclick: () => { pick = k; render(); $('c-items').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+    }, it ? [
+      el('img', { src: ctx.urlFor(it), alt: '', draggable: 'false' }),
+      el('span', { class: 'c-x', role: 'button', 'aria-label': 'Togli', text: '×', onclick: e => { e.stopPropagation(); delete layers[k]; changed(); } }),
+    ] : [el('span', { class: 'c-plus', text: '+' }), el('span', { class: 'c-name', text: s.name })]);
+  }));
 }
 
 function renderPicker(items) {
   const all = [...items.values()];
   const counts = {};
   for (const it of all) { const s = slotOf(it.category).k; counts[s] = (counts[s] || 0) + 1; }
-  $('c-slots').replaceChildren(...SLOTS.filter(s => counts[s.k]).map(s =>
-    chip(`${s.name} · ${counts[s.k]}`, pick === s.k, () => { pick = s.k; render(); })));
-  if (!counts[pick]) pick = (SLOTS.find(s => counts[s.k]) || SLOTS[2]).k;
+  $('c-slots').replaceChildren(...SLOTS.filter(s => counts[s.k] || s.k === pick).map(s =>
+    chip(`${s.name} · ${counts[s.k] || 0}`, pick === s.k, () => { pick = s.k; render(); })));
   const list = all.filter(it => slotOf(it.category).k === pick);
   const stats = worn.itemStats();
   $('c-items').replaceChildren(...list.map(it => {
@@ -162,8 +133,9 @@ function renderPicker(items) {
       st ? el('span', { class: 'piece-tag', text: worn.short(st.last) }) : null,
     ]);
   }));
-  $('c-empty').hidden = all.length > 0;
-  $('c-empty').textContent = 'Aggiungi qualche capo all\'armadio per comporre i tuoi look.';
+  const name = SLOTS.find(x => x.k === pick).name.toLowerCase();
+  $('c-empty').hidden = list.length > 0;
+  $('c-empty').textContent = all.length ? `Nell'armadio non hai ancora capi di tipo "${name}".` : 'Aggiungi qualche capo all\'armadio per comporre i tuoi look.';
 }
 
 /* ---------- Scelta dei capi ---------- */
@@ -172,19 +144,17 @@ function toggleItem(it) {
   const s = slotOf(it.category);
   if (layers[s.k] && layers[s.k].id === it.id) {
     delete layers[s.k];
-    if (selected === s.k) selected = null;
   } else {
-    layers[s.k] = { id: it.id, dx: 0, dy: 0, s: 1 };
+    layers[s.k] = { id: it.id };
     // Un vestito sostituisce sopra e sotto, e viceversa.
     if (s.k === 'intero') { delete layers.sopra; delete layers.sotto; }
     if (s.k === 'sopra' || s.k === 'sotto') delete layers.intero;
-    selected = s.k;
   }
   changed();
 }
 
-// Carica un look (proposto dall'AI o salvato) sul manichino.
-export function loadItems(ids, layout = null) {
+// Carica un look (proposto dall'AI o salvato) nella griglia.
+export function loadItems(ids) {
   const items = byId();
   layers = {};
   for (const id of ids) {
@@ -192,10 +162,9 @@ export function loadItems(ids, layout = null) {
     if (!it) continue;
     const s = slotOf(it.category);
     if (layers[s.k]) continue;
-    layers[s.k] = layout && layout[s.k] && layout[s.k].id === id ? { ...layout[s.k] } : { id, dx: 0, dy: 0, s: 1 };
+    layers[s.k] = { id };
   }
   if (layers.intero) { delete layers.sopra; delete layers.sotto; }
-  selected = null;
   changed();
 }
 
@@ -207,86 +176,9 @@ function changed() {
   saveTimer = setTimeout(() => meta.set('composeDraft', { layers }).catch(() => {}), 400);
 }
 
-function scaleSel(f) {
-  const L = selected && layers[selected];
-  if (!L) return;
-  L.s = Math.min(2.5, Math.max(0.4, L.s * f));
-  changed();
-}
-
-function removeSel() {
-  if (!selected || !layers[selected]) return;
-  delete layers[selected];
-  selected = null;
-  changed();
-}
-
-function resetPos() {
-  for (const L of Object.values(layers)) { L.dx = 0; L.dy = 0; L.s = 1; }
-  changed();
-}
-
 function clearAll() {
   layers = {};
-  selected = null;
   changed();
-}
-
-/* ---------- Dita: selezione, trascinamento, zoom ---------- */
-
-function stagePos(e) {
-  const r = $('c-stage').getBoundingClientRect();
-  return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100];
-}
-
-export function bindGestures() {
-  const st = $('c-stage');
-  st.addEventListener('pointerdown', e => {
-    const layer = e.target.closest('.c-layer');
-    if (pointers.size === 0) {
-      if (!layer) { if (selected) { selected = null; render(); } return; }
-      selected = layer.dataset.slot;
-      for (const n of st.querySelectorAll('.c-layer')) n.classList.toggle('sel', n === layer);
-      $('c-remove').disabled = $('c-smaller').disabled = $('c-bigger').disabled = false;
-    }
-    if (!selected) return;
-    st.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, stagePos(e));
-    const L = layers[selected];
-    if (pointers.size === 1) gesture = { kind: 'move', start: stagePos(e), dx: L.dx, dy: L.dy };
-    else if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      gesture = { kind: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, s: L.s };
-    }
-    e.preventDefault();
-  });
-  st.addEventListener('pointermove', e => {
-    if (!pointers.has(e.pointerId) || !gesture || !layers[selected]) return;
-    pointers.set(e.pointerId, stagePos(e));
-    const L = layers[selected];
-    if (gesture.kind === 'move' && pointers.size === 1) {
-      const p = stagePos(e);
-      L.dx = Math.max(-45, Math.min(45, gesture.dx + p[0] - gesture.start[0]));
-      L.dy = Math.max(-45, Math.min(45, gesture.dy + p[1] - gesture.start[1]));
-    } else if (gesture.kind === 'pinch' && pointers.size >= 2) {
-      const [a, b] = [...pointers.values()];
-      const d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
-      L.s = Math.min(2.5, Math.max(0.4, gesture.s * d / gesture.d));
-    }
-    renderStage(byId());
-    e.preventDefault();
-  });
-  const up = e => {
-    if (!pointers.has(e.pointerId)) return;
-    pointers.delete(e.pointerId);
-    if (pointers.size === 1 && layers[selected]) {
-      const L = layers[selected];
-      gesture = { kind: 'move', start: [...pointers.values()][0], dx: L.dx, dy: L.dy };
-    }
-    if (!pointers.size) { gesture = null; changed(); }
-  };
-  st.addEventListener('pointerup', up);
-  st.addEventListener('pointercancel', up);
 }
 
 /* ---------- Anteprima realistica (ponte: FLUX.2 su Cloudflare) ---------- */
@@ -393,7 +285,7 @@ async function saveLook() {
     const rec = {
       ...(old || {}), id: old ? old.id : newId(), createdAt: old ? old.createdAt : Date.now(),
       title: old && !$('c-title').value.trim() ? old.title : title, why: (old && old.why) || '',
-      items: ids, composed: true, layout: JSON.parse(JSON.stringify(layers)),
+      items: ids, composed: true,
     };
     if (preview && preview.sig === s) rec.photo = preview.blob;
     await outfitsDb.put(rec);
