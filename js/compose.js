@@ -8,6 +8,7 @@ import { CATEGORIES, label } from './taxonomy.js';
 import { loadImage, drawScaled, toBlob } from './image.js';
 import { bridge } from './sources.js';
 import * as worn from './worn.js';
+import { emo, spark } from './theme.js';
 
 // Posti nella griglia (area CSS) e ordine di scelta.
 const SLOTS = [
@@ -66,7 +67,7 @@ function buildPane() {
     el('p', { id: 'c-empty', class: 'hint', hidden: true }),
     el('input', { id: 'c-title', class: 'text-in', maxlength: '60', placeholder: 'Nome del look (facoltativo), es. Aperitivo in centro' }),
     el('div', { class: 'row c-actions' }, [
-      el('button', { id: 'c-preview', class: 'pill', type: 'button', text: '✨ Anteprima realistica', onclick: makePreview }),
+      el('button', { id: 'c-preview', class: 'pill', type: 'button', onclick: makePreview }, [spark(), ' Anteprima realistica']),
       el('button', { id: 'c-save', class: 'pill ghost', type: 'button', text: '♡ Salva look', onclick: saveLook }),
     ]),
     el('p', { id: 'c-status', class: 'status' }),
@@ -236,7 +237,7 @@ async function makePreview() {
     if (preview && preview.url) URL.revokeObjectURL(preview.url);
     preview = { blob, url: URL.createObjectURL(blob), sig: worn.sig(Object.values(layers).map(l => l.id)) };
     showResult();
-    setStatus('Ecco il tuo look ✨', 'ok');
+    setStatus(`Ecco il tuo look ${emo('spark')}`, 'ok');
   } catch (err) {
     setStatus(err && err.name === 'AbortError' ? 'Ci sta mettendo troppo: riprova tra poco.' : ((err && err.message) || 'Anteprima non riuscita.'), 'err');
   } finally {
@@ -289,7 +290,7 @@ async function saveLook() {
     };
     if (preview && preview.sig === s) rec.photo = preview.blob;
     await outfitsDb.put(rec);
-    toast(old ? 'Look aggiornato in "Salvati" 💖' : 'Look salvato: lo trovi in "Salvati" 💖');
+    toast(old ? `Look aggiornato in "Salvati" ${emo('heart')}` : `Look salvato: lo trovi in "Salvati" ${emo('heart')}`);
     onSaved();
   } catch {
     toast('Non sono riuscita a salvare il look.');
