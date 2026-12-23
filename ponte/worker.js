@@ -2,7 +2,9 @@
 // Legge per l'app le bacheche pubbliche di Pinterest e, se configurato, le pagine
 // Instagram Business/Creator tramite l'API ufficiale. Se al worker è collegato
 // "Images" (binding IMAGES) toglie anche lo sfondo alle foto dei capi con il
-// modello BiRefNet di Cloudflare (gratis fino a 5.000 foto al mese). Risponde solo all'app.
+// modello BiRefNet di Cloudflare (gratis fino a 5.000 foto al mese). Se è collegato
+// "Workers AI" (binding AI) crea l'anteprima di un look su un manichino con
+// FLUX.2 [klein] (gratis entro i 10.000 Neuron al giorno). Risponde solo all'app.
 //
 // Come si installa: vedi ponte/LEGGIMI.md
 
@@ -31,16 +33,18 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     const isCutout = url.pathname === '/cutout';
-    if (request.method !== (isCutout ? 'POST' : 'GET')) return json({ error: 'Metodo non permesso' }, 405, cors);
+    const isPost = isCutout || url.pathname === '/tryon';
+    if (request.method !== (isPost ? 'POST' : 'GET')) return json({ error: 'Metodo non permesso' }, 405, cors);
 
     try {
-      if (url.pathname === '/health') return json({ ok: true, app: 'guardaroba-ponte', version: 2, cutout: !!(env && env.IMAGES) }, 200, cors);
+      if (url.pathname === '/health') return json({ ok: true, app: 'guardaroba-ponte', version: 3, cutout: !!(env && env.IMAGES), tryon: !!(env && env.AI) }, 200, cors);
       if (!allowed) return json({ error: 'Origine non autorizzata' }, 403, cors);
       if (url.pathname === '/pinterest') return await pinterest(url, cors);
       if (url.pathname === '/img') return await image(url, cors);
       if (url.pathname === '/instagram/account') return await igAccount(request, cors);
       if (url.pathname === '/instagram') return await igPage(request, url, cors);
       if (isCutout) return await cutout(request, env, cors);
+      if (url.pathname === '/tryon') return await tryon(request, url, env, cors);
       return json({ error: 'Percorso sconosciuto' }, 404, cors);
     } catch (err) {
       return json({ error: String(err && err.message || err) }, 502, cors);
@@ -173,4 +177,43 @@ async function cutout(request, env, cors) {
     .output({ format: 'image/png' });
   const res = out.response();
   return new Response(res.body, { status: 200, headers: { ...cors, 'Content-Type': 'image/png', 'Cache-Control': 'no-store' } });
+}
+
+/* ---------- Anteprima del look su un manichino (Workers AI, FLUX.2 [klein]) ---------- */
+
+// Riceve un modulo con prompt e fino a 4 foto di capi (input_image_0..3, < 512 px)
+// e restituisce l'immagine generata.
+async function tryon(request, url, env, cors) {
+  if (!env || !env.AI) {
+    return json({ error: 'Anteprime non attive: collega "Workers AI" al worker (nome AI).', code: 'nobinding' }, 501, cors);
+  }
+  const inForm = await request.formData();
+  const prompt = String(inForm.get('prompt') || '').slice(0, 2500);
+  if (!prompt) return json({ error: 'Manca la descrizione del look' }, 400, cors);
+  const size = (v, d) => String(Math.max(256, Math.min(1920, parseInt(v, 10) || d)));
+  const form = new FormData();
+  form.append('prompt', prompt);
+  form.append('width', size(inForm.get('width'), 768));
+  form.append('height', size(inForm.get('height'), 1024));
+  for (let i = 0; i < 4; i++) {
+    const f = inForm.get(`input_image_${i}`);
+    if (!f || typeof f === 'string') continue;
+    if (f.size > 3e6) return json({ error: 'Foto troppo grande' }, 413, cors);
+    form.append(`input_image_${i}`, f);
+  }
+  const model = url.searchParams.get('model') === '4b' ? '@cf/black-forest-labs/flux-2-klein-4b' : '@cf/black-forest-labs/flux-2-klein-9b';
+  const body = new Response(form);
+  let out;
+  try {
+    out = await env.AI.run(model, { multipart: { body: body.body, contentType: body.headers.get('content-type') } });
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    if (/neuron|4006|quota|limit/i.test(msg)) return json({ error: 'Hai finito le anteprime gratuite di oggi: riprova domani.', code: 'quota' }, 429, cors);
+    throw err;
+  }
+  const b64 = out && out.image;
+  if (!b64) return json({ error: 'Il modello non ha restituito immagini' }, 502, cors);
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const type = bin[0] === 0x89 ? 'image/png' : bin[0] === 0xff ? 'image/jpeg' : 'image/webp';
+  return new Response(bin, { status: 200, headers: { ...cors, 'Content-Type': type, 'Cache-Control': 'no-store' } });
 }

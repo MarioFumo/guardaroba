@@ -38,3 +38,11 @@ Con questo passaggio le foto dei capi vengono scontornate da Cloudflare con il m
 4. Controlla: aprendo l'indirizzo del ponte con `/health` alla fine deve comparire `"cutout":true`.
 
 Se lo scontorno del ponte non è attivo, l'app continua a scontornare sul telefono come prima.
+
+## Anteprima dei look sul manichino (facoltativo)
+
+In Outfit → Componi il tasto "✨ Anteprima realistica" genera una foto di un manichino con i capi scelti, usando il modello **FLUX.2 [klein]** di Cloudflare. È gratis entro i 10.000 "Neuron" al giorno del piano gratuito (alcune anteprime al giorno; oltre, semplicemente si ferma fino al giorno dopo).
+
+1. Aggiorna il codice del ponte (passi 4-6 qui sopra).
+2. Nella pagina del worker: **Impostazioni** → **Associazioni** (Bindings) → **Aggiungi** → **Workers AI**, nome della variabile esattamente `AI`. Salva e distribuisci.
+3. Controlla: `/health` deve mostrare `"tryon":true`.

@@ -4,6 +4,7 @@ import { OCCASIONS, SEASONS, TONES, CATEGORIES, label, currentSeason } from './t
 import { suggestOutfits, settings as aiSettings } from './ai.js';
 import { outfitsDb, meta, newId } from './db.js';
 import * as worn from './worn.js';
+import { initCompose, showCompose, loadItems, bindGestures } from './compose.js';
 
 // Nel collage: a sinistra i capi principali, a destra giacca, scarpe e accessori.
 const SIDE = new Set(['giacca', 'scarpe', 'borsa', 'cappello', 'accessorio', 'costume', 'altro']);
@@ -31,14 +32,19 @@ export function initOutfits(c) {
   $('o-tab-new').addEventListener('click', () => showTab('new'));
   $('o-tab-saved').addEventListener('click', () => showTab('saved'));
   $('o-tab-diary').addEventListener('click', () => showTab('diary'));
+  initCompose(c, () => showOutfits()).then(btn => {
+    btn.addEventListener('click', () => showTab('compose'));
+    bindGestures();
+  }).catch(err => console.error(err));
 }
 
 function showTab(t) {
   tab = t;
-  for (const name of ['new', 'saved', 'diary']) {
+  for (const name of ['new', 'compose', 'saved', 'diary']) {
     $('o-tab-' + name).setAttribute('aria-selected', String(t === name));
     $('o-' + name + '-pane').hidden = t !== name;
   }
+  if (t === 'compose') showCompose();
   window.scrollTo(0, 0);
 }
 
@@ -66,6 +72,20 @@ export async function showOutfits() {
   renderResults();
   renderSaved();
   renderDiary();
+  if (tab === 'compose') showCompose();
+}
+
+// Foto del look generata in "Componi" (anteprima realistica).
+const photoUrls = new Map();
+function lookPhoto(o) {
+  if (!(o.photo instanceof Blob)) return null;
+  let u = photoUrls.get(o.id);
+  if (!u || u.blob !== o.photo) {
+    if (u) URL.revokeObjectURL(u.url);
+    u = { blob: o.photo, url: URL.createObjectURL(o.photo) };
+    photoUrls.set(o.id, u);
+  }
+  return el('img', { class: 'look-photo', src: u.url, alt: 'Anteprima del look', loading: 'lazy' });
 }
 
 // append = true: aggiunge altri look a quelli già proposti, senza ripeterli.
@@ -198,11 +218,15 @@ function card(o) {
   }, [hangerIcon(), document.createTextNode(today ? 'Indossato oggi' : 'Indossato')]);
   return el('article', { class: 'outfit' }, [
     last != null ? el('p', { class: 'worn-note' + (worn.daysSince(last) < RECENT_OUTFIT_DAYS ? ' recent' : ''), text: `Già indossato ${worn.ago(last)}` }) : null,
+    lookPhoto(o),
     collage(o.items),
     el('h3', { text: o.title }),
     o.why ? el('p', { text: o.why }) : null,
     o.occasion ? el('p', { class: 'meta-line', text: `${label(OCCASIONS, o.occasion)} · ${label(SEASONS, o.season)}` }) : null,
-    el('div', { class: 'row actions' }, [wear, heart]),
+    el('div', { class: 'row actions' }, [
+      el('button', { class: 'link-btn', type: 'button', text: '👗 Manichino', onclick: () => { loadItems(o.items, o.layout); showTab('compose'); } }),
+      wear, heart,
+    ]),
   ]);
 }
 
