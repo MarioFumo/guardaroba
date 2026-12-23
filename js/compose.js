@@ -37,6 +37,7 @@ let busy = false;
 let mode = 'manichino';      // anteprima su: 'manichino' o 'me' (foto della persona)
 let myPhoto = null;          // Blob della foto a figura intera
 let myPhotoUrl = '';
+let quality = 'normale';     // 'normale': modello leggero (tante al giorno) · 'alta': modello grande (poche)
 let saveTimer = null;
 
 const byId = () => new Map(ctx.getItems().map(i => [i.id, i]));
@@ -57,6 +58,7 @@ export async function initCompose(c, saved) {
     const d = await meta.get('composeDraft');
     if (d && d.layers) layers = d.layers;
     if (d && d.mode) mode = d.mode;
+    if (d && d.quality) quality = d.quality;
     const ph = await meta.get('tryonPhoto');
     if (ph && ph.buf) setMyPhoto(new Blob([ph.buf], { type: ph.type || 'image/jpeg' }));
   } catch { /* ignora */ }
@@ -74,6 +76,9 @@ function buildPane() {
     el('p', { class: 'label', text: 'Anteprima realistica su:' }),
     el('div', { id: 'c-mode', class: 'opts' }),
     el('div', { id: 'c-me', class: 'c-me', hidden: true }),
+    el('p', { class: 'label', text: 'Qualità:' }),
+    el('div', { id: 'c-quality', class: 'opts' }),
+    el('p', { id: 'c-quality-hint', class: 'hint' }),
     el('input', { id: 'c-me-file', type: 'file', accept: 'image/*', hidden: true, onchange: onMyPhoto }),
     el('input', { id: 'c-title', class: 'text-in', maxlength: '60', placeholder: 'Nome del look (facoltativo), es. Aperitivo in centro' }),
     el('div', { class: 'row c-actions' }, [
@@ -117,6 +122,13 @@ function renderMode() {
     chip('🧍‍♀️ Manichino', mode === 'manichino', () => setMode('manichino')),
     chip('📷 La mia foto', mode === 'me', () => setMode('me')),
   );
+  $('c-quality').replaceChildren(
+    chip('Normale', quality === 'normale', () => { quality = 'normale'; changed(); }),
+    chip('Alta', quality === 'alta', () => { quality = 'alta'; changed(); }),
+  );
+  $('c-quality-hint').textContent = quality === 'alta'
+    ? 'Più fedele nei dettagli, ma gratis solo circa 6 anteprime al giorno.'
+    : 'Molto buona e gratis fino a circa 80-100 anteprime al giorno.';
   const box = $('c-me');
   box.hidden = mode !== 'me';
   if (mode !== 'me') return;
@@ -244,7 +256,7 @@ function changed() {
   $('c-result').hidden = true;
   render();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => meta.set('composeDraft', { layers, mode }).catch(() => {}), 400);
+  saveTimer = setTimeout(() => meta.set('composeDraft', { layers, mode, quality }).catch(() => {}), 400);
 }
 
 function clearAll() {
@@ -347,10 +359,21 @@ async function makePreview() {
     if (onMe) form.append(`input_image_${k++}`, myPhoto, 'persona.jpg');
     for (const it of single) form.append(`input_image_${k++}`, await refImage(it), `capo${k}.jpg`);
     if (grouped.length) form.append(`input_image_${k++}`, await collageImage(grouped), 'capi.jpg');
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 90000);
-    const res = await fetch(base + '/tryon', { method: 'POST', body: form, signal: ctrl.signal });
-    clearTimeout(timer);
+    const ask = async light => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 90000);
+      try {
+        return await fetch(base + '/tryon' + (light ? '?model=4b' : ''), { method: 'POST', body: form, signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    let res = await ask(quality !== 'alta');
+    // Finite le anteprime "Alta" di oggi: riprova con il modello leggero, che consuma molto meno.
+    if (res.status === 429 && quality === 'alta') {
+      setStatus('Anteprime "Alta" finite per oggi: uso la qualità Normale…');
+      res = await ask(true);
+    }
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
       if (res.status === 404 || res.status === 405) throw new Error('Il ponte va aggiornato per le anteprime: chiedi a chi l\'ha installato.');
