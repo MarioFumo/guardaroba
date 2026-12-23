@@ -6,6 +6,7 @@ import { outfitsDb, meta, newId } from './db.js';
 import * as worn from './worn.js';
 import { initCompose, showCompose, loadItems, tryOn } from './compose.js';
 import { spark } from './theme.js';
+import { pushPill, onPillBack } from './pills.js';
 
 // Nel collage: a sinistra i capi principali, a destra giacca, scarpe e accessori.
 const SIDE = new Set(['giacca', 'scarpe', 'borsa', 'cappello', 'accessorio', 'costume', 'altro']);
@@ -33,12 +34,15 @@ export function initOutfits(c) {
   $('o-tab-new').addEventListener('click', () => showTab('new'));
   $('o-tab-saved').addEventListener('click', () => showTab('saved'));
   $('o-tab-diary').addEventListener('click', () => showTab('diary'));
+  onPillBack('otab', 'new', t => { if (t !== tab) showTab(t, false); });
   initCompose(c, () => showOutfits()).then(btn => {
     btn.addEventListener('click', () => showTab('compose'));
   }).catch(err => console.error(err));
 }
 
-function showTab(t) {
+// record = false quando arriva dal tasto indietro (non aggiunge un passo).
+function showTab(t, record = true) {
+  if (record && t !== tab) pushPill('otab', t);
   tab = t;
   for (const name of ['new', 'compose', 'saved', 'diary']) {
     $('o-tab-' + name).setAttribute('aria-selected', String(t === name));

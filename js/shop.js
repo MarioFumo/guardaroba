@@ -8,6 +8,7 @@ import { forAI } from './image.js';
 import { call, bridge, ig, igUsername } from './sources.js';
 import { followedStyles } from './inspo.js';
 import { emo, spark } from './theme.js';
+import { pushPill, onPillBack } from './pills.js';
 
 const q = s => encodeURIComponent(s);
 const google = (brand, s) => `https://www.google.com/search?tbm=shop&q=${q(brand + ' ' + s)}`;
@@ -74,6 +75,7 @@ export function initShop(c) {
     try { custom = (await meta.get('shopCustom')) || []; } catch { /* ignora */ }
     try { wish = (await meta.get('wishlist')) || []; } catch { /* ignora */ }
   })();
+  onPillBack('stab', 'for', t => { if (t !== tab) showTab(t, false); });
   $('sh-tab-for').addEventListener('click', () => showTab('for'));
   $('sh-tab-wish').addEventListener('click', () => showTab('wish'));
   $('sh-sync').addEventListener('click', () => sync(false));
@@ -85,7 +87,9 @@ export function initShop(c) {
   return ready;
 }
 
-function showTab(t) {
+// record = false quando arriva dal tasto indietro (non aggiunge un passo).
+function showTab(t, record = true) {
+  if (record && t !== tab) pushPill('stab', t);
   tab = t;
   $('sh-tab-for').setAttribute('aria-selected', String(t === 'for'));
   $('sh-tab-wish').setAttribute('aria-selected', String(t === 'wish'));
