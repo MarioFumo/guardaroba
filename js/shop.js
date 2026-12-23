@@ -7,6 +7,7 @@ import { matchProducts, pairWithWardrobe, settings as aiSettings } from './ai.js
 import { forAI } from './image.js';
 import { call, bridge, ig, igUsername } from './sources.js';
 import { followedStyles } from './inspo.js';
+import { emo, spark } from './theme.js';
 
 const q = s => encodeURIComponent(s);
 const google = (brand, s) => `https://www.google.com/search?tbm=shop&q=${q(brand + ' ' + s)}`;
@@ -129,7 +130,7 @@ async function sync(auto) {
       }
     }
     if (!fresh.length) {
-      setStatus(auto ? '' : 'Nessuna novità dall\'ultima volta. Riprova più tardi ✨');
+      setStatus(auto ? '' : `Nessuna novità dall'ultima volta. Riprova più tardi ${emo('spark')}`);
       data.lastSync = Date.now();
       await meta.set('shop', data);
       return;
@@ -181,7 +182,7 @@ async function sync(auto) {
     data.items = data.items.slice(0, MAX_KEEP);
     data.lastSync = Date.now();
     await meta.set('shop', data);
-    setStatus(found ? `${found} novità nel tuo stile 💖` : 'Niente di nuovo nel tuo stile, per ora.', found ? 'ok' : '');
+    setStatus(found ? `${found} novità nel tuo stile ${emo('heart')}` : 'Niente di nuovo nel tuo stile, per ora.', found ? 'ok' : '');
     if (top.length) announce(top.sort((a, b) => b.match - a.match));
   } catch (err) {
     setStatus((err && err.message) || 'Ricerca non riuscita.', 'err');
@@ -250,7 +251,7 @@ function card(p) {
       el('a', { class: 'pill', href: p.link, target: '_blank', rel: 'noopener', text: 'Vedi 🛍️' }),
       el('a', { class: 'pill ghost', href: b.search(p.name), target: '_blank', rel: 'noopener', text: `Cerca su ${b.name}` }),
     ]),
-    el('button', { class: 'link-btn', type: 'button', text: '✨ Come lo abbino?', onclick: e => pair(p, pairBox, e.currentTarget) }),
+    el('button', { class: 'link-btn', type: 'button', onclick: e => pair(p, pairBox, e.currentTarget) }, [spark(), ' Come lo abbino?']),
     pairBox,
   ]);
 }
@@ -261,7 +262,7 @@ async function toggleWish(p) {
     toast('Tolto dai desideri');
   } else {
     wish = [{ ...p, wishedAt: Date.now() }, ...wish];
-    toast('Aggiunto ai desideri 💖');
+    toast(`Aggiunto ai desideri ${emo('heart')}`);
   }
   await meta.set('wishlist', wish);
   render();
@@ -287,10 +288,10 @@ async function pair(p, box, btn) {
       el('p', { text: r.tip }),
     );
     box.hidden = false;
-    btn.textContent = '✨ Con il tuo armadio:';
+    btn.replaceChildren(spark(), ' Con il tuo armadio:');
   } catch (err) {
     toast((err && err.message) || 'Non ci sono riuscita.');
-    btn.textContent = '✨ Come lo abbino?';
+    btn.replaceChildren(spark(), ' Come lo abbino?');
   } finally {
     btn.disabled = false;
   }
@@ -314,7 +315,7 @@ async function addIgShop() {
     await meta.set('shopCustom', custom);
     await meta.set('shopBrands', brands);
     $('sh-ig-name').value = '';
-    setStatus(`Aggiunto ${c.name} 💖 Tocca "Cerca novità" per vedere le sue uscite.`, 'ok');
+    setStatus(`Aggiunto ${c.name} ${emo('heart')} Tocca "Cerca novità" per vedere le sue uscite.`, 'ok');
     render();
   } catch (err) {
     setStatus((err && err.message) || 'Pagina non trovata.', 'err');
@@ -353,14 +354,14 @@ function announce(top) {
   const p = top[0];
   const b = brandOf(p.brand).name;
   const more = top.length > 1 ? ` (e altre ${top.length - 1} novità)` : '';
-  const text = `${b} ha appena pubblicato: ${p.name}. Penso che potrebbe piacerti 💖${more}`;
+  const text = `${b} ha appena pubblicato: ${p.name}. Penso che potrebbe piacerti ${emo('heart')}${more}`;
   if (document.querySelector('#view-shop:not([hidden])')) return;
   data.unseen = (data.unseen || 0) + top.length;
   meta.set('shop', data).catch(() => {});
   setBadge(true);
   toast(text + ' · Lo trovi nello Shop', 7000);
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && navigator.serviceWorker) {
-    navigator.serviceWorker.ready.then(r => r.showNotification('Musa · novità per te ✨', {
+    navigator.serviceWorker.ready.then(r => r.showNotification(`Musa · novità per te ${emo('spark')}`, {
       body: text, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'musa-shop', data: { url: './#shop' },
     })).catch(() => {});
   }

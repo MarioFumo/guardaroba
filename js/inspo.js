@@ -7,6 +7,7 @@ import { shrinkPhoto, forAI } from './image.js';
 import { STYLES, COLORS, label } from './taxonomy.js';
 import { initSources, syncAll } from './sources.js';
 import { shopBrands, appCtx } from './shop.js';
+import { emo, spark } from './theme.js';
 
 let list = [];
 const urls = new Map();
@@ -131,7 +132,7 @@ function renderStyles() {
           follow[name] = !on;
           await meta.set('followStyles', follow).catch(() => {});
           renderStyles();
-          toast(on ? `Non segui più "${name}"` : `Segui "${name}": lo Shop ti mostrerà novità così 💖`);
+          toast(on ? `Non segui più "${name}"` : `Segui "${name}": lo Shop ti mostrerà novità così ${emo('heart')}`);
         },
       }),
     ]);
@@ -300,7 +301,7 @@ async function renderRecreate(it) {
   const r = it.recreate;
   const btn = $('id-recreate');
   btn.hidden = !!r;
-  btn.textContent = '✨ Ricrea questo look';
+  btn.replaceChildren(spark(), ' Ricrea questo look');
   if (!r) { box.hidden = true; box.replaceChildren(); return; }
   const items = appCtx().getItems();
   const byId = new Map(items.map(i => [i.id, i]));

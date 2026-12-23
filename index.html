@@ -19,6 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="extra.css">
+<script>try{var c=localStorage.getItem("guardaroba.themeCss");if(c){document.documentElement.style.cssText=c;var m=c.match(/--bg:(#[0-9a-f]+)/i);if(m)document.querySelector('meta[name="theme-color"]').content=m[1];}}catch(e){}</script>
 </head>
 <body>
 
@@ -148,7 +149,7 @@
 <!-- ===== Shop ===== -->
 <div id="view-shop" class="view" hidden>
   <div class="seg seg2" role="tablist" aria-label="Shop">
-    <button id="sh-tab-for" class="seg-btn" role="tab" aria-selected="true" type="button">Per te ✨</button>
+    <button id="sh-tab-for" class="seg-btn" role="tab" aria-selected="true" type="button">Per te <span class="emo-s" aria-hidden="true"></span></button>
     <button id="sh-tab-wish" class="seg-btn" role="tab" aria-selected="false" type="button">Desideri <span id="sh-wish-count"></span></button>
   </div>
   <section id="sh-for-pane" class="pane">
@@ -168,7 +169,7 @@
     <button id="sh-notify" class="link-btn" type="button" hidden>🔔 Avvisami delle novità</button>
     <p id="sh-status" class="status"></p>
     <div class="chips sh-styles" id="sh-styles" hidden></div>
-    <p id="sh-empty" class="empty-small">Ancora niente qui: tocca "Cerca novità". Più ispirazioni salvi e più stili segui, più i consigli saranno precisi 💕</p>
+    <p id="sh-empty" class="empty-small">Ancora niente qui: tocca "Cerca novità". Più ispirazioni salvi e più stili segui, più i consigli saranno precisi <span class="emo-h" aria-hidden="true"></span></p>
     <div id="sh-grid" class="products"></div>
   </section>
   <section id="sh-wish-pane" class="pane" hidden>
@@ -264,7 +265,7 @@
       <button id="e-save" class="pill" type="button">Fatto</button>
     </div>
     <div class="e-redo row">
-      <button id="e-ai" class="pill ghost" type="button">✨ Rifai con l'AI</button>
+      <button id="e-ai" class="pill ghost" type="button"><span class="emo-s" aria-hidden="true"></span> Rifai con l'AI</button>
       <button id="e-phone" class="pill ghost" type="button">📱 Rifai sul telefono</button>
     </div>
     <p id="e-status" class="status"></p>
@@ -307,7 +308,7 @@
     <p id="id-desc"></p>
     <div class="opts" id="id-tags"></div>
     <p id="id-pieces" class="hint"></p>
-    <button id="id-recreate" class="pill" type="button">✨ Ricrea questo look</button>
+    <button id="id-recreate" class="pill" type="button"><span class="emo-s" aria-hidden="true"></span> Ricrea questo look</button>
     <div id="id-rec" class="rec" hidden></div>
     <p id="id-source" class="hint" hidden><span id="id-source-text"></span> · <a id="id-source-link" href="#" target="_blank" rel="noopener">apri il pin</a></p>
     <button id="id-retry" class="pill ghost" type="button">Rianalizza con l'AI</button>
@@ -325,6 +326,12 @@
       <h2>Impostazioni</h2>
       <span></span>
     </div>
+
+    <section class="block">
+      <h3>Tema</h3>
+      <p>Scegli i colori dell'app: cambiano anche sfondo ed emoji.</p>
+      <div id="s-theme" class="theme-grid"></div>
+    </section>
 
     <section class="block">
       <h3>Intelligenza artificiale (Gemini)</h3>
@@ -398,7 +405,7 @@
       <h3>Zona pericolosa</h3>
       <button id="s-wipe" class="danger-btn">Cancella tutto l'armadio</button>
     </section>
-    <p class="hint center">Musa · Style is your magic ✨ · v<span id="s-version"></span></p>
+    <p class="hint center">Musa · Style is your magic <span class="emo-s" aria-hidden="true"></span> · v<span id="s-version"></span></p>
   </div>
 </div>
 
@@ -416,6 +423,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script type="module" src="js/theme.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
