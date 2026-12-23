@@ -4,7 +4,8 @@ import { OCCASIONS, SEASONS, TONES, CATEGORIES, label, currentSeason } from './t
 import { suggestOutfits, settings as aiSettings } from './ai.js';
 import { outfitsDb, meta, newId } from './db.js';
 import * as worn from './worn.js';
-import { initCompose, showCompose, loadItems } from './compose.js';
+import { initCompose, showCompose, loadItems, tryOn } from './compose.js';
+import { spark } from './theme.js';
 
 // Nel collage: a sinistra i capi principali, a destra giacca, scarpe e accessori.
 const SIDE = new Set(['giacca', 'scarpe', 'borsa', 'cappello', 'accessorio', 'costume', 'altro']);
@@ -223,6 +224,7 @@ function card(o) {
     o.why ? el('p', { text: o.why }) : null,
     o.occasion ? el('p', { class: 'meta-line', text: `${label(OCCASIONS, o.occasion)} · ${label(SEASONS, o.season)}` }) : null,
     el('div', { class: 'row actions' }, [
+      el('button', { class: 'link-btn', type: 'button', onclick: () => { showTab('compose'); tryOn(o.items); } }, [spark(), ' Provalo']),
       el('button', { class: 'link-btn', type: 'button', text: '✏️ Modifica', onclick: () => { loadItems(o.items); showTab('compose'); } }),
       wear, heart,
     ]),

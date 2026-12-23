@@ -251,6 +251,13 @@ export function loadItems(ids) {
   changed();
 }
 
+// Prova subito un look (per esempio uno creato dall'AI): lo carica e crea l'anteprima.
+export async function tryOn(ids) {
+  loadItems(ids);
+  $('c-result').hidden = true;
+  await makePreview();
+}
+
 function changed() {
   preview = null;
   $('c-result').hidden = true;
