@@ -269,6 +269,33 @@ async function refImage(it) {
   return toBlob(c, 'image/jpeg', 0.9);
 }
 
+// Più capi in un'unica immagine (griglia a 2 colonne): così il modello, che accetta
+// al massimo 4 immagini, riceve tutti i capi scelti.
+async function collageImage(list) {
+  const cols = list.length > 1 ? 2 : 1;
+  const rows = Math.ceil(list.length / cols);
+  const cell = Math.min(480, Math.floor(1024 / rows));
+  const c = document.createElement('canvas');
+  c.width = cols * cell; c.height = rows * cell;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < list.length; i++) {
+    const img = await loadImage(list[i].useCutout && list[i].cutout ? list[i].cutout : list[i].photo);
+    const src = drawScaled(img, cell - 24);
+    const x = (i % cols) * cell + (cell - src.width) / 2;
+    const y = Math.floor(i / cols) * cell + (cell - src.height) / 2;
+    g.drawImage(src, x, y);
+  }
+  g.strokeStyle = '#d9d9d9';
+  g.lineWidth = 3;
+  for (let i = 1; i < cols; i++) { g.beginPath(); g.moveTo(i * cell, 0); g.lineTo(i * cell, c.height); g.stroke(); }
+  for (let j = 1; j < rows; j++) { g.beginPath(); g.moveTo(0, j * cell); g.lineTo(c.width, j * cell); g.stroke(); }
+  return toBlob(c, 'image/jpeg', 0.9);
+}
+
+const garment = it => `${EN[it.category] || 'garment'}${it.name ? ` ("${it.name}")` : ''}`;
+
 async function makePreview() {
   if (busy) return;
   const base = bridge.get();
@@ -279,18 +306,23 @@ async function makePreview() {
   const chosen = order.filter(k => layers[k]).map(k => items.get(layers[k].id)).filter(Boolean);
   const onMe = mode === 'me';
   if (onMe && !myPhoto) { setStatus('Prima carica una tua foto.', 'err'); return; }
-  // Il modello accetta 4 immagini: con la tua foto restano 3 posti per i capi.
-  const max = onMe ? 3 : 4;
-  const used = chosen.slice(0, max);
-  if (!used.length) return;
+  // Il modello accetta 4 immagini (la tua foto ne usa una): se i capi sono di più,
+  // gli ultimi finiscono tutti insieme in un'unica immagine a griglia.
+  const slots = onMe ? 3 : 4;
+  if (!chosen.length) return;
+  const single = chosen.length > slots ? chosen.slice(0, slots - 1) : chosen;
+  const grouped = chosen.length > slots ? chosen.slice(slots - 1) : [];
   busy = true;
   render();
-  setStatus(`Creo l'anteprima… (circa 10-30 secondi)${chosen.length > max ? ` · uso i primi ${max} capi` : ''}`);
+  setStatus("Creo l'anteprima… (circa 10-30 secondi)");
   try {
     const form = new FormData();
     const first = onMe ? 2 : 1;
-    const parts = used.map((it, i) => `image ${i + first} is the ${EN[it.category] || 'garment'}${it.name ? ` ("${it.name}")` : ''}`);
-    const hasJacket = used.some(it => it.category === 'giacca');
+    const parts = single.map((it, i) => `image ${i + first} is the ${garment(it)}`);
+    if (grouped.length) {
+      parts.push(`image ${single.length + first} is a collage of ${grouped.length} garments separated by grey lines; in reading order (left to right, top to bottom) they are: ${grouped.map(garment).join(', ')}`);
+    }
+    const hasJacket = chosen.some(it => it.category === 'giacca');
     const fidelity = 'Reproduce every garment faithfully: same colors, prints, text, fabric, length, fit and details. ';
     const jacket = hasJacket ? 'The jacket is worn open over the other clothes. ' : '';
     let w = 768, h = 1024;
@@ -299,13 +331,13 @@ async function makePreview() {
       const r = img.width / img.height;
       const r16 = v => Math.max(256, Math.round(v / 16) * 16);
       if (r < 1) { h = 1024; w = r16(1024 * r); } else { w = 1024; h = r16(1024 / r); }
-      form.append('prompt', `Image 1 is a photo of a person. Dress this same person in the garments shown in the other reference images: ${parts.join('; ')}. ` +
+      form.append('prompt', `Image 1 is a photo of a person. Dress this same person in all the garments shown in the other reference images: ${parts.join('; ')}. ` +
         fidelity + jacket +
         'Clothes of the person that are not replaced stay as they are. ' +
         'Keep the face, hair, body shape, pose, framing, background and lighting exactly as in image 1. Realistic photo.');
     } else {
       form.append('prompt', `Full-body fashion catalog photo of a faceless glossy white female mannequin standing straight, front view, entirely visible from head to feet. ` +
-        `The mannequin wears exactly these garments from the reference images: ${parts.join('; ')}. ` +
+        `The mannequin wears all and only these garments from the reference images: ${parts.join('; ')}. ` +
         fidelity + 'Do not add other clothes. ' + jacket +
         `Plain soft blush-pink seamless studio background, soft even lighting, realistic photo.`);
     }
@@ -313,7 +345,8 @@ async function makePreview() {
     form.append('height', String(h));
     let k = 0;
     if (onMe) form.append(`input_image_${k++}`, myPhoto, 'persona.jpg');
-    for (const it of used) form.append(`input_image_${k++}`, await refImage(it), `capo${k}.jpg`);
+    for (const it of single) form.append(`input_image_${k++}`, await refImage(it), `capo${k}.jpg`);
+    if (grouped.length) form.append(`input_image_${k++}`, await collageImage(grouped), 'capi.jpg');
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 90000);
     const res = await fetch(base + '/tryon', { method: 'POST', body: form, signal: ctrl.signal });
